@@ -125,7 +125,7 @@ oto focuses on file sharing and a detachable terminal UI. [Nicotine+](https://ni
 
 :white_check_mark: supported · :x: unavailable · :fast_forward: different approach
 
-### Network and session (23/23 - 100%)
+### Network and session (25/25 - 100%)
 
 | Feature | oto | Nicotine+ |
 | --- | --- | --- |
@@ -146,6 +146,8 @@ oto focuses on file sharing and a detachable terminal UI. [Nicotine+](https://ni
 | Automatic NAT-PMP port forwarding | :white_check_mark: | :white_check_mark: |
 | External listening-port check | :white_check_mark: | :white_check_mark: |
 | Public IP address lookup | :white_check_mark: | :white_check_mark: |
+| Limit the server connection MTU | :white_check_mark: | :x: |
+| Show server announcements | :white_check_mark: | :white_check_mark: |
 | Change Soulseek password from the client | :white_check_mark: | :white_check_mark: |
 | Online, away, and offline status controls | :white_check_mark: | :white_check_mark: |
 | Automatic away status after inactivity | :white_check_mark: | :white_check_mark: |
