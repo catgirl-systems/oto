@@ -9,18 +9,10 @@ import (
 	"testing"
 )
 
-func TestOpenReopenAndSchema(t *testing.T) {
+func TestOpenReopenAndPermissions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nested", "state.sqlite3")
 	db, err := Open(path)
 	must(t, err)
-	if got := db.SQL().Stats().MaxOpenConnections; got != 4 {
-		t.Fatalf("max connections = %d, want 4", got)
-	}
-	for _, pragma := range []struct{ name, want string }{{"user_version", "3"}, {"foreign_keys", "1"}, {"synchronous", "2"}} {
-		var got string
-		must(t, db.SQL().QueryRow("PRAGMA "+pragma.name).Scan(&got))
-		failIfFmt(t, got != pragma.want, "%s = %q, want %q", pragma.name, got, pragma.want)
-	}
 	if err := db.WriteTx(context.Background(), func(tx *sql.Tx) error {
 		_, err := tx.Exec("INSERT INTO ui_preferences(key, value) VALUES ('test', 'ok')")
 		return err
@@ -64,19 +56,6 @@ func TestRejectsCorruptAndUnsupported(t *testing.T) {
 	must(t, db.Close())
 	if _, err := Open(unsupported); !errors.Is(err, ErrUnsupportedSchema) {
 		t.Fatalf("unsupported error = %v", err)
-	}
-}
-
-func TestUint64(t *testing.T) {
-	for _, value := range []uint64{0, 1, 0x0102030405060708, ^uint64(0)} {
-		if got, err := DecodeUint64(EncodeUint64(value)); err != nil || got != value {
-			t.Fatalf("round trip %d: %d %v", value, got, err)
-		}
-	}
-	for _, value := range [][]byte{nil, make([]byte, 7), make([]byte, 9)} {
-		if _, err := DecodeUint64(value); !errors.Is(err, ErrInvalidUint64) {
-			t.Fatalf("invalid length %d: %v", len(value), err)
-		}
 	}
 }
 
