@@ -25,14 +25,21 @@ func TestSaveLoadModesEnvAndRedaction(t *testing.T) {
 	os.Setenv("OTO_SERVER", "example:1234")
 	os.Setenv("OTO_PASSWORD", "override")
 	os.Setenv("OTO_NETWORK_INTERFACE", "wg0")
+	os.Setenv("OTO_SERVER_MTU", "1500")
+	defer os.Unsetenv("OTO_SERVER_MTU")
 	defer os.Unsetenv("OTO_SERVER")
 	defer os.Unsetenv("OTO_PASSWORD")
 	defer os.Unsetenv("OTO_NETWORK_INTERFACE")
 	got, err := Load(p)
 	must(t, err)
-	failIfFmt(t, got.Soulseek.Server != "example:1234" || got.Soulseek.Password != "override" || got.Soulseek.NetworkInterface != "wg0" || got.Soulseek.ConnectOnStartup, "env overrides or startup setting: %+v", got.Soulseek)
+	failIfFmt(t, got.Soulseek.Server != "example:1234" || got.Soulseek.Password != "override" || got.Soulseek.NetworkInterface != "wg0" || got.Soulseek.ServerMTU != 1500 || got.Soulseek.ConnectOnStartup, "env overrides or startup setting: %+v", got.Soulseek)
 	b, _ := json.Marshal(got.Redacted())
-	failIfFmt(t, strings.Contains(string(b), "override") || !strings.Contains(string(b), `"network_interface":"wg0"`) || !strings.Contains(string(b), `"connect_on_startup":false`), "unsafe or incomplete redaction: %s", b)
+	failIfFmt(t, strings.Contains(string(b), "override") || !strings.Contains(string(b), `"network_interface":"wg0"`) || !strings.Contains(string(b), `"server_mtu":1500`) || !strings.Contains(string(b), `"connect_on_startup":false`), "unsafe or incomplete redaction: %s", b)
+	for _, mtu := range []int{575, 32808} {
+		bad := got
+		bad.Soulseek.ServerMTU = mtu
+		failIfFmt(t, bad.Validate() == nil, "server MTU %d accepted", mtu)
+	}
 	q := filepath.Join(d, "env-config.json")
 	must(t, got.Save(q))
 	raw, err := os.ReadFile(q)

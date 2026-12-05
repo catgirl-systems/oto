@@ -164,6 +164,7 @@ const (
 	settingServer
 	settingListenAddress
 	settingNetworkInterface
+	settingServerMTU
 	settingPublicIPAddress
 	settingListeningPortStatus
 	settingConnectOnStartup

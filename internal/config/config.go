@@ -45,12 +45,14 @@ func NormalizeLogLevel(level string) (string, error) {
 	}
 }
 
+// ServerMTU stops at 32807 because linux caps a TCP segment at 32767 bytes
 type Soulseek struct {
 	Username          string `json:"username" validate:"required"`
 	Password          string `json:"password" validate:"required"`
 	Server            string `json:"server" validate:"required"`
 	ListenAddr        string `json:"listen_addr" validate:"required"`
 	NetworkInterface  string `json:"network_interface"`
+	ServerMTU         int    `json:"server_mtu" validate:"omitempty,min=576,max=32807"`
 	ConnectOnStartup  bool   `json:"connect_on_startup"`
 	NATPMPPortMapping bool   `json:"nat_pmp_port_mapping"`
 	UPnPPortMapping   bool   `json:"upnp_port_mapping"`
@@ -225,6 +227,7 @@ type SafeConfig struct {
 		Server            string `json:"server"`
 		ListenAddr        string `json:"listen_addr"`
 		NetworkInterface  string `json:"network_interface"`
+		ServerMTU         int    `json:"server_mtu"`
 		ConnectOnStartup  bool   `json:"connect_on_startup"`
 		NATPMPPortMapping bool   `json:"nat_pmp_port_mapping"`
 		UPnPPortMapping   bool   `json:"upnp_port_mapping"`
@@ -249,7 +252,7 @@ func (c Config) Redacted() SafeConfig {
 	var out SafeConfig
 	out.Logging, out.Statistics, out.Browse, out.AudioMetadata, out.API = c.Logging, c.Statistics, c.Browse, c.AudioMetadata, c.API
 	out.Logging.Level, _ = NormalizeLogLevel(c.Logging.Level)
-	out.Soulseek.Username, out.Soulseek.Password, out.Soulseek.Server, out.Soulseek.ListenAddr, out.Soulseek.NetworkInterface, out.Soulseek.ConnectOnStartup, out.Soulseek.NATPMPPortMapping, out.Soulseek.UPnPPortMapping = c.Soulseek.Username, "[redacted]", c.Soulseek.Server, c.Soulseek.ListenAddr, c.Soulseek.NetworkInterface, c.Soulseek.ConnectOnStartup, c.Soulseek.NATPMPPortMapping, c.Soulseek.UPnPPortMapping
+	out.Soulseek.Username, out.Soulseek.Password, out.Soulseek.Server, out.Soulseek.ListenAddr, out.Soulseek.NetworkInterface, out.Soulseek.ServerMTU, out.Soulseek.ConnectOnStartup, out.Soulseek.NATPMPPortMapping, out.Soulseek.UPnPPortMapping = c.Soulseek.Username, "[redacted]", c.Soulseek.Server, c.Soulseek.ListenAddr, c.Soulseek.NetworkInterface, c.Soulseek.ServerMTU, c.Soulseek.ConnectOnStartup, c.Soulseek.NATPMPPortMapping, c.Soulseek.UPnPPortMapping
 	out.Search, out.Bandwidth, out.Uploads, out.Downloads, out.DownloadDir, out.Shares, out.DownloadSlots, out.UploadSlots = c.Search, c.Bandwidth, c.Uploads, c.Downloads, c.DownloadDir, append([]Share(nil), c.Shares...), c.DownloadSlots, c.UploadSlots
 	out.Bandwidth.Profiles = append([]BandwidthProfile(nil), c.Bandwidth.Profiles...)
 	out.ShareExclusions = append([]string{}, c.ShareExclusions...)
@@ -364,6 +367,9 @@ func applyEnv(c *Config) {
 		if v, ok := os.LookupEnv(k); ok && v != "" {
 			*dst = v
 		}
+	}
+	if v, err := strconv.Atoi(os.Getenv("OTO_SERVER_MTU")); err == nil {
+		c.Soulseek.ServerMTU = v
 	}
 }
 

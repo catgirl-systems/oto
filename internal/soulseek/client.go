@@ -2,6 +2,7 @@ package soulseek
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"crypto/md5"
 	"crypto/rand"
@@ -29,6 +30,7 @@ import (
 type ClientConfig struct {
 	DownloadLimitBytesPerSecond                               int64
 	Address, Username, Password, ListenAddr, NetworkInterface string
+	ServerMTU                                                 int // zero keeps the OS default
 	Share                                                     *ShareIndex
 	Uploads                                                   *UploadManager
 	UploadUpdate                                              func(TransferEvent)
@@ -212,6 +214,33 @@ func bindToDevice(name string) func(string, string, syscall.RawConn) error {
 	}
 }
 
+// serverControl clamps TCP_MAXSEG before connect, so the SYN advertises a
+// segment size that fits mtu; sockets have no MTU setting of their own
+func serverControl(mtu int, next func(string, string, syscall.RawConn) error) func(string, string, syscall.RawConn) error {
+	if mtu == 0 {
+		return next
+	}
+	return func(network, address string, raw syscall.RawConn) error {
+		if next != nil {
+			if err := next(network, address, raw); err != nil {
+				return err
+			}
+		}
+		headers := 40 // ipv4 and tcp
+		if network == "tcp6" {
+			headers = 60
+		}
+		var setErr error
+		err := raw.Control(func(fd uintptr) {
+			setErr = unix.SetsockoptInt(int(fd), unix.IPPROTO_TCP, unix.TCP_MAXSEG, mtu-headers)
+		})
+		if err = cmp.Or(err, setErr); err != nil {
+			return fmt.Errorf("set server MTU %d: %w", mtu, err)
+		}
+		return nil
+	}
+}
+
 // NewClientOnConn is useful for deterministic net.Pipe tests.
 func NewClientOnConn(cfg ClientConfig, c net.Conn) *Client { x := NewClient(cfg); x.conn = c; return x }
 func (c *Client) Events() <-chan Event                     { return c.events }
@@ -315,7 +344,9 @@ func (c *Client) Connect(ctx context.Context) error {
 	defer c.lifecycleMu.Unlock()
 	started := time.Now()
 	c.log(ctx, slog.LevelDebug, "server_dial_started", nil)
-	conn, e := c.dialer.DialContext(ctx, "tcp", c.cfg.Address)
+	dialer := c.dialer
+	dialer.Control = serverControl(c.cfg.ServerMTU, dialer.Control)
+	conn, e := dialer.DialContext(ctx, "tcp", c.cfg.Address)
 	if e != nil {
 		c.log(ctx, slog.LevelWarn, "server_dial_failed", e, slog.String("stage", "dial"), slog.Int64("elapsed_ms", time.Since(started).Milliseconds()))
 		return e

@@ -109,6 +109,7 @@ func (m model) settingFields() []settingField {
 			{settingServer, "Server", m.cfg.Soulseek.Server, settingText},
 			{settingListenAddress, "Listen address", m.cfg.Soulseek.ListenAddr, settingText},
 			{settingNetworkInterface, "Network interface", m.networkInterfaceValue(), settingChoice},
+			{settingServerMTU, "Server connection MTU", strconv.Itoa(m.cfg.Soulseek.ServerMTU), settingInt},
 			{settingPublicIPAddress, "Public IP address", publicIP, settingInfo},
 			{settingListeningPortStatus, "Listening port status", portStatus, settingAction},
 			{settingConnectOnStartup, "Connect on startup", strconv.FormatBool(m.cfg.Soulseek.ConnectOnStartup), settingBool},
@@ -183,6 +184,8 @@ func (m *model) setSettingValue(value string) error {
 		target, namespace = &cfg.Browse.MaxCompressedMiB, "Browse.MaxCompressedMiB"
 	case settingBrowseMaxDecompressedMiB:
 		target, namespace = &cfg.Browse.MaxDecompressedMiB, "Browse.MaxDecompressedMiB"
+	case settingServerMTU:
+		target, namespace = &cfg.Soulseek.ServerMTU, "Soulseek.ServerMTU"
 	case settingMinimumIncomingSearchLength:
 		target, namespace = &cfg.Search.MinimumIncomingSearchLength, "Search.MinimumIncomingSearchLength"
 	case settingMaximumIncomingSearchResults:

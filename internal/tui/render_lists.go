@@ -605,6 +605,8 @@ func (m model) settingValue(field settingField, editing bool) span {
 				value = "Off"
 			case settingMinimumIncomingSearchLength:
 				value = "No minimum"
+			case settingServerMTU:
+				value = "Automatic"
 			default:
 				value = "Unlimited"
 			}

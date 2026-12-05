@@ -341,14 +341,19 @@ func TestSettingsSidebarEditsAccountWithoutLeakingPassword(t *testing.T) {
 	m.status = snapshot{status: daemon.StatusConnected, publicIP: "1.2.3.4", publicPort: 61000}
 	m.cursor = 3
 	m.key(key("enter"))
-	failIf(t, m.editing || strings.Contains(strings.Join(m.footerHints(), " | "), "enter"), "public IP address row was editable")
-	m.cursor = 5
+	m.input = "1500"
+	m.editKey(key("enter"))
+	failIf(t, m.cfg.Soulseek.ServerMTU != 1500, "server MTU was not staged")
+	m.cursor = 4
 	m.key(key("enter"))
-	failIf(t, m.cfg.Soulseek.ConnectOnStartup, "connect-on-startup setting was not staged")
+	failIf(t, m.editing || strings.Contains(strings.Join(m.footerHints(), " | "), "enter"), "public IP address row was editable")
 	m.cursor = 6
 	m.key(key("enter"))
-	failIf(t, m.editing || m.cfg.Soulseek.NATPMPPortMapping || !m.cfg.Soulseek.UPnPPortMapping, "NAT-PMP setting did not toggle independently")
+	failIf(t, m.cfg.Soulseek.ConnectOnStartup, "connect-on-startup setting was not staged")
 	m.cursor = 7
+	m.key(key("enter"))
+	failIf(t, m.editing || m.cfg.Soulseek.NATPMPPortMapping || !m.cfg.Soulseek.UPnPPortMapping, "NAT-PMP setting did not toggle independently")
+	m.cursor = 8
 	m.key(key("enter"))
 	failIf(t, m.editing || m.cfg.Soulseek.NATPMPPortMapping || m.cfg.Soulseek.UPnPPortMapping, "UPnP setting did not toggle independently")
 	m.key(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
@@ -365,7 +370,7 @@ func TestSettingsSidebarEditsAccountWithoutLeakingPassword(t *testing.T) {
 func TestListeningPortCheck(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	m := newModel(context.Background(), nil, "", false, config.Default())
-	m.width, m.height, m.workspace, m.settingsSection, m.cursor = 80, 16, workspaceSettings, settingsConnection, 4
+	m.width, m.height, m.workspace, m.settingsSection, m.cursor = 80, 16, workspaceSettings, settingsConnection, 5
 
 	if cmd := m.key(key("enter")); cmd != nil || !strings.Contains(m.notice, "Connect") {
 		t.Fatalf("offline check command=%v notice=%q", cmd, m.notice)

@@ -780,7 +780,7 @@ func (s *Service) connectOnce(ctx context.Context) error {
 	client := soulseek.NewClient(soulseek.ClientConfig{
 		Logger:  networkLogger,
 		Address: cfg.Soulseek.Server, Username: cfg.Soulseek.Username, Password: cfg.Soulseek.Password,
-		ListenAddr: cfg.Soulseek.ListenAddr, NetworkInterface: cfg.Soulseek.NetworkInterface,
+		ListenAddr: cfg.Soulseek.ListenAddr, NetworkInterface: cfg.Soulseek.NetworkInterface, ServerMTU: cfg.Soulseek.ServerMTU,
 		Share: idx, Uploads: newUploadManager(cfg), IncomingSearch: &searchPolicy,
 		SharePolicy: func(username string, address netip.Addr) soulseek.SharePermission {
 			return s.communitySharePermission(epoch, identity.Account, username, address)
