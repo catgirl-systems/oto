@@ -24,7 +24,7 @@ func TestDownloadOfferAdmissionAndNormalResumedReceiver(t *testing.T) {
 	defer func() { remote.Close(); <-served }()
 	must(t, writeMessage(remote, TransferRequest{Direction: 1, Token: 123, Filename: `Music\song`, Size: 3}))
 	offer := <-offers
-	failIf(t, offer.Username() != "sender" || offer.Filename() != "Music/song" || offer.Size() != 3, "offer metadata")
+	failIf(t, offer.Username() != "sender" || offer.Filename() != `Music\song` || offer.Size() != 3, "offer metadata")
 	file, err := os.CreateTemp(t.TempDir(), "receive")
 	must(t, err)
 	defer file.Close()

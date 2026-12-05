@@ -577,9 +577,7 @@ func (m *model) upsertSavedBrowse(saved daemon.SavedBrowse) {
 	sort.Slice(m.savedBrowses, func(i, j int) bool { return m.savedBrowses[i].Username < m.savedBrowses[j].Username })
 }
 
-func normalizeBrowsePath(path string) string {
-	return strings.Trim(strings.ReplaceAll(path, "/", "\\"), "\\")
-}
+func normalizeBrowsePath(path string) string { return strings.Trim(path, "\\") }
 
 func browseTargetCursor(entries []entry, target string) int {
 	target = normalizeBrowsePath(target)

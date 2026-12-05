@@ -291,7 +291,7 @@ func (m model) detailView() string {
 }
 
 func resultPath(path string) (string, string) {
-	if i := strings.LastIndexAny(path, `/\\`); i >= 0 {
+	if i := strings.LastIndexByte(path, '\\'); i >= 0 {
 		return path[:i], path[i+1:]
 	}
 	return "", path

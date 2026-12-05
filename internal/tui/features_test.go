@@ -17,13 +17,13 @@ func TestTransferSearchDraft(t *testing.T) {
 			path, key, want string
 			folder          bool
 		}{
-			{`Music\été Album/song.live.flac`, "s", "song.live", false},
-			{`Music\été Album/song.live.flac`, "S", "été Album", false},
-			{`Music\été Album/song.live.flac`, "s", "été Album", true},
-			{`Music\été Album/song.live.flac`, "S", "été Album", true},
+			{`Music\été Album\song.live.flac`, "s", "song.live", false},
+			{`Music\été Album\song.live.flac`, "S", "été Album", false},
+			{`Music\été Album\song.live.flac`, "s", "été Album", true},
+			{`Music\été Album\song.live.flac`, "S", "été Album", true},
 			{"README", "s", "README", false}, {".track", "s", ".track", false},
 			{"README", "S", "", false},
-			{"Album/song\tname.flac", "s", "song name", false},
+			{"Album\\song\tname.flac", "s", "song name", false},
 		} {
 			t.Run(direction+tc.path+tc.key, func(t *testing.T) {
 				m := model{workspace: workspaceTransfers, selected: map[int]bool{}, acceptedSearchDefault: "type:audio"}

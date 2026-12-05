@@ -130,10 +130,12 @@ func TestBrowseSnapshotRejectsOlderOpenCompletion(t *testing.T) {
 
 func TestBrowseSnapshotRelativeNamesAndNesting(t *testing.T) {
 	limits := browseLimits(testConfig(t))
-	x, err := newBrowseSnapshot([]soulseek.ShareDirectory{{Name: "Music", Files: []soulseek.ShareEntry{{Name: "disc/song.flac", Size: 42}}}}, limits)
+	x, err := newBrowseSnapshot([]soulseek.ShareDirectory{{Name: "Music", Files: []soulseek.ShareEntry{{Name: `disc\song.flac`, Size: 42}, {Name: "AC/DC.flac"}}}}, limits)
 	must(t, err)
 	page, err := x.page(context.Background(), BrowsePageRequest{Folder: `Music\disc`})
 	failIfFmt(t, err != nil || len(page.Entries) != 1 || page.Entries[0].Name != `Music\disc\song.flac` || x.dirs[x.byPath[`Music\disc`]].files[0].Name != "song.flac", "relative hierarchy: %+v %v", page, err)
+	page, err = x.page(context.Background(), BrowsePageRequest{Query: "ac/dc"})
+	failIfFmt(t, err != nil || len(page.Entries) != 1 || page.Entries[0].Name != `Music\AC/DC.flac`, "literal slash: %+v %v", page, err)
 	var groups []soulseek.ShareDirectory
 	for i := 1; i <= 257; i++ {
 		groups = append(groups, soulseek.ShareDirectory{Name: strings.Repeat("a\\", i)})

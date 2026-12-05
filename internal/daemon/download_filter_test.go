@@ -15,7 +15,7 @@ func TestFilteredDownloadsPersistAndRequireExplicitForce(t *testing.T) {
 	must(t, err)
 	rows, err := s.QueueDownloads([]DownloadRequest{{Username: "peer", Files: []DownloadItem{{Filename: `Music\APP.EXE`, Size: 10}, {Filename: `Music\song.flac`, Size: 20}, {Filename: `blocked\readme.txt`, Size: 5}}}})
 	failIfFmt(t, err != nil || len(rows) != 3 || rows[0].State != "filtered" || rows[1].State != "queued" || rows[2].State != "filtered", "queue: %+v %v", rows, err)
-	if _, err = s.QueueDownloads([]DownloadRequest{{Username: "peer", Files: []DownloadItem{{Filename: "ok.txt", Size: 1}, {Filename: "../bad.exe", Size: 1}}}}); err == nil {
+	if _, err = s.QueueDownloads([]DownloadRequest{{Username: "peer", Files: []DownloadItem{{Filename: "ok.txt", Size: 1}, {Filename: `..\bad.exe`, Size: 1}}}}); err == nil {
 		t.Fatal("invalid filtered path accepted")
 	}
 	failIf(t, len(s.journal.Downloads) != 3, "invalid batch partially committed")

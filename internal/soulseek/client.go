@@ -1018,7 +1018,6 @@ func (c *Client) browse(ctx context.Context, peer net.Conn, path string, progres
 	if err != nil {
 		return nil, err
 	}
-	path = strings.ReplaceAll(cleanPath, "/", "\\")
 	token := c.nextToken()
 	if err := writeMessage(peer, FolderRequest{Token: token, Path: path}); err != nil {
 		c.log(ctx, slog.LevelError, "browse_request_failed", err, slog.String("operation_id", operationID), slog.String("stage", "request"))
@@ -2020,16 +2019,15 @@ func (c *Client) handleMessagePeer(peer net.Conn, peerInfo PeerInitMessage, comm
 		if request.Direction != 1 {
 			return
 		}
-		clean, cleanErr := NormalizePath(request.Filename)
-		if cleanErr != nil {
+		if _, err := NormalizePath(request.Filename); err != nil {
 			_ = writeMessage(peer, TransferResponse{Token: request.Token, Accepted: false, Reason: "Cancelled"})
 			return
 		}
 		c.mu.Lock()
-		pending := c.requested[downloadKey(peerInfo.Username, clean)]
+		pending := c.requested[downloadKey(peerInfo.Username, request.Filename)]
 		c.mu.Unlock()
 		if pending == nil {
-			c.offerDownload(peer, peerInfo.Username, clean, request)
+			c.offerDownload(peer, peerInfo.Username, request.Filename, request)
 			return
 		}
 		if err := c.acceptDownload(peer, pending, request); err != nil {

@@ -953,8 +953,9 @@ func TestServerAnnouncementDialog(t *testing.T) {
 }
 
 func TestTreeNavigationGroupingAndRecursiveSelection(t *testing.T) {
+	failIf(t, len(treeParts(`AC/DC\song.flac`)) != 2, "a literal slash split a remote name")
 	results := []result{
-		{user: "peer", path: `music/album/a.flac`},
+		{user: "peer", path: `music\album\a.flac`},
 		{user: "peer", path: `music\album\b.flac`},
 		{user: "other", path: `music\album\a.flac`},
 		{user: "peer", path: `music\album\a.flac`},

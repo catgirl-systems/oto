@@ -41,8 +41,10 @@ func newTree(defaultExpanded bool, previous treeState) treeState {
 	return treeState{byID: map[string]int{}, expanded: expanded, defaultExpanded: defaultExpanded}
 }
 
+// treeParts splits a wire path. A "/" stays inside its name: turning it into a
+// separator would later ask the peer for a path it does not have
 func treeParts(path string) []string {
-	return strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' })
+	return strings.FieldsFunc(path, func(r rune) bool { return r == '\\' })
 }
 
 func treeID(parts ...string) string { return strings.Join(parts, "\x00") }
@@ -267,15 +269,18 @@ func buildSearchTree(results []result, previous treeState, cursor int) (treeStat
 	return t, t.finish(previous, cursor)
 }
 
-func normalizeBrowseQuery(query string) string {
-	return strings.ToLower(normalizeBrowsePath(strings.TrimSpace(query)))
+// browseMatchText lets a typed "/" find both a separator and a literal slash
+func browseMatchText(text string) string {
+	return strings.ToLower(normalizeBrowsePath(strings.ReplaceAll(text, "/", "\\")))
 }
+
+func normalizeBrowseQuery(query string) string { return browseMatchText(strings.TrimSpace(query)) }
 
 func browseMatchCount(entries []entry, query string) int {
 	query = normalizeBrowseQuery(query)
 	count := 0
 	for _, item := range entries {
-		if query == "" || strings.Contains(strings.ToLower(normalizeBrowsePath(item.name)), query) {
+		if query == "" || strings.Contains(browseMatchText(item.name), query) {
 			count++
 		}
 	}
@@ -287,7 +292,7 @@ func buildBrowseTree(entries []entry, query string, previous treeState, cursor i
 	duplicates := map[string]int{}
 	query = normalizeBrowseQuery(query)
 	for source, item := range entries {
-		if query != "" && !strings.Contains(strings.ToLower(normalizeBrowsePath(item.name)), query) {
+		if query != "" && !strings.Contains(browseMatchText(item.name), query) {
 			continue
 		}
 		parent, path := "", ""

@@ -44,13 +44,15 @@ func TestJournalRoundTripAndSafeResume(t *testing.T) {
 	jp := filepath.Join(d, "state.sqlite3")
 	s, err := New(c, jp)
 	must(t, err)
-	got, err := s.QueueDownloads([]DownloadRequest{{Username: "peer", Files: []DownloadItem{{Filename: "Music/song.mp3", Size: 10}}}})
-	failIfFmt(t, err != nil || len(got) != 1 || got[0].Filename != `Music\song.mp3` || got[0].Offset != 0 || got[0].State != "queued" || got[0].Destination != "peer/Music/song.mp3", "queue: %+v %v", got, err)
+	got, err := s.QueueDownloads([]DownloadRequest{{Username: "peer", Files: []DownloadItem{{Filename: `Music\song.mp3`, Size: 10}, {Filename: `AC/DC\song.mp3`}}}})
+	failIfFmt(t, err != nil || len(got) != 2 || got[0].Filename != `Music\song.mp3` || got[0].Offset != 0 || got[0].State != "queued" || got[0].Destination != "peer/Music/song.mp3", "queue: %+v %v", got, err)
+	// the peer only knows the name with its "/", so only the local copy may change
+	failIfFmt(t, got[1].Filename != `AC/DC\song.mp3` || got[1].Destination != "peer/AC_DC/song.mp3", "literal slash: %+v", got[1])
 	must(t, s.Close())
 	s2, err := New(c, jp)
 	must(t, err)
 	defer s2.Close()
-	failIf(t, len(s2.Downloads()) != 1, "journal did not reload")
+	failIf(t, len(s2.Downloads()) != 2, "journal did not reload")
 }
 
 func TestFolderDownloadItems(t *testing.T) {
@@ -62,11 +64,11 @@ func TestFolderDownloadItems(t *testing.T) {
 		{Name: `Music\Album\Disc\song.flac`, Size: 5},
 	}
 	direct, err := folderDownloadItems(FolderDownloadRequest{Folder: `Music\Album`}, entries)
-	failIfFmt(t, err != nil || len(direct) != 1 || direct[0].Filename != "Music/Album/cover.jpg", "direct folder items: %+v %v", direct, err)
+	failIfFmt(t, err != nil || len(direct) != 1 || direct[0].Filename != `Music\Album\cover.jpg`, "direct folder items: %+v %v", direct, err)
 	recursive, err := folderDownloadItems(FolderDownloadRequest{Folder: `Music\Album`, Recursive: true}, entries)
-	failIfFmt(t, err != nil || len(recursive) != 2 || recursive[1].Filename != "Music/Album/Disc/song.flac", "recursive folder items: %+v %v", recursive, err)
+	failIfFmt(t, err != nil || len(recursive) != 2 || recursive[1].Filename != `Music\Album\Disc\song.flac`, "recursive folder items: %+v %v", recursive, err)
 	remaining := withoutExistingFolderDownloads(append([]DownloadItem(nil), recursive...), []Download{{Username: "peer", Filename: `Music\Album\cover.jpg`}}, "peer", "/downloads", "/downloads")
-	failIfFmt(t, len(remaining) != 1 || remaining[0].Filename != "Music/Album/Disc/song.flac", "existing folder download was not skipped: %+v", remaining)
+	failIfFmt(t, len(remaining) != 1 || remaining[0].Filename != `Music\Album\Disc\song.flac`, "existing folder download was not skipped: %+v", remaining)
 	if _, err := folderDownloadItems(FolderDownloadRequest{Folder: `Music\Album`, Recursive: true}, append(entries, soulseek.ShareEntry{Name: `Music\Other\bad`})); err == nil {
 		t.Fatal("out-of-subtree entry accepted")
 	}

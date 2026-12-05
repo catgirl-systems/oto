@@ -75,7 +75,7 @@ func (s *Service) prepareReceivedRequestLocked(ctx context.Context, r *receivedO
 		return nil, ErrReceivingDenied
 	}
 	for _, d := range s.journal.Downloads {
-		if d.Username != o.Username() || strings.ReplaceAll(d.Filename, "\\", "/") != o.Filename() {
+		if d.Username != o.Username() || d.Filename != o.Filename() {
 			continue
 		}
 		switch d.State {
@@ -87,7 +87,11 @@ func (s *Service) prepareReceivedRequestLocked(ctx context.Context, r *receivedO
 			}
 		}
 	}
-	return []DownloadRequest{{Username: o.Username(), DownloadDir: s.receivingSettingsLocked().EffectiveDirectory, Files: []DownloadItem{{Filename: o.Filename(), Size: o.Size(), Destination: receivedUserDirectory(o.Username()) + "/" + o.Filename()}}}}, nil
+	local, err := soulseek.LocalPath(o.Filename())
+	if err != nil {
+		return nil, err
+	}
+	return []DownloadRequest{{Username: o.Username(), DownloadDir: s.receivingSettingsLocked().EffectiveDirectory, Files: []DownloadItem{{Filename: o.Filename(), Size: o.Size(), Destination: receivedUserDirectory(o.Username()) + "/" + local}}}}, nil
 }
 
 func (s *Service) receivingCapacityLocked(account, username string) bool {

@@ -122,14 +122,14 @@ func TestFolderDownloadAsMapping(t *testing.T) {
 	entries := []soulseek.ShareEntry{{Name: `Music\Album\cover.jpg`, Size: 3}, {Name: `Music\Album\Disc\song.flac`, Size: 8}}
 	for _, recursive := range []bool{false, true} {
 		s := downloadService(t)
-		req := FolderDownloadRequest{Username: "peer", Folder: "music/album", Destination: "peer/Music/新しい名前", Recursive: recursive, Files: []DownloadItem{{Filename: entries[0].Name, Size: 3}, {Filename: entries[1].Name, Size: 8}}}
+		req := FolderDownloadRequest{Username: "peer", Folder: `music\album`, Destination: "peer/Music/新しい名前", Recursive: recursive, Files: []DownloadItem{{Filename: entries[0].Name, Size: 3}, {Filename: entries[1].Name, Size: 8}}}
 		items, err := folderDownloadItems(req, entries)
 		want := 1
 		if recursive {
 			want = 2
 		}
 		failIfFmt(t, err != nil || len(items) != want || items[0].Destination != req.Destination+"/cover.jpg", "folder mapping: %+v %v", items, err)
-		failIf(t, recursive && (items[1].Destination != req.Destination+"/Disc/song.flac" || items[1].Filename != "Music/Album/Disc/song.flac"), "nested path or remote identity changed")
+		failIf(t, recursive && (items[1].Destination != req.Destination+"/Disc/song.flac" || items[1].Filename != `Music\Album\Disc\song.flac`), "nested path or remote identity changed")
 		queued, err := s.QueueFolder(context.Background(), req)
 		if err != nil || len(queued) != want || queued[0].Destination != items[want-1].Destination { // QueueFolder sorts remote filenames.
 			t.Fatalf("folder queue: %+v %v", queued, err)
@@ -139,19 +139,19 @@ func TestFolderDownloadAsMapping(t *testing.T) {
 		}
 	}
 	// Case-folding can change UTF-8 byte lengths; preserve whole path segments.
-	items := []DownloadItem{{Filename: "ſ/Album/Disc/song.flac"}}
-	if err := setFolderDestinations(items, "S/album", "peer/Renamed"); err != nil || items[0].Destination != "peer/Renamed/Disc/song.flac" {
+	items := []DownloadItem{{Filename: `ſ\Album\Disc\song.flac`}}
+	if err := setFolderDestinations(items, `S\album`, "peer/Renamed"); err != nil || items[0].Destination != "peer/Renamed/Disc/song.flac" {
 		t.Fatalf("Unicode mapping: %+v %v", items, err)
 	}
 	s := downloadService(t)
 	for _, destination := range []string{"../escape", "peer/a/../escape", "/absolute", "peer/", "peer/.", "peer/bad\nname"} {
-		req := FolderDownloadRequest{Username: "peer", Folder: "Music/Album", Destination: destination, Files: []DownloadItem{{Filename: entries[0].Name, Size: 3}}}
+		req := FolderDownloadRequest{Username: "peer", Folder: `Music\Album`, Destination: destination, Files: []DownloadItem{{Filename: entries[0].Name, Size: 3}}}
 		if _, err := s.QueueFolder(context.Background(), req); err == nil || len(s.Downloads()) != 0 {
 			t.Fatalf("invalid destination queued: %q", destination)
 		}
 	}
-	items = []DownloadItem{{Filename: "Music/AlbumExtra/song.flac"}}
-	if err := setFolderDestinations(items, "Music/Album", "peer/Renamed"); err == nil {
+	items = []DownloadItem{{Filename: `Music\AlbumExtra\song.flac`}}
+	if err := setFolderDestinations(items, `Music\Album`, "peer/Renamed"); err == nil {
 		t.Fatal("prefix sibling accepted")
 	}
 }
@@ -161,8 +161,8 @@ func TestPagedFolderDownloadAs(t *testing.T) {
 	s.client = &soulseek.Client{}
 	s.fullBrowseDirectories = func(context.Context, *soulseek.Client, string, func(uint64, uint64)) ([]soulseek.ShareDirectory, error) {
 		return []soulseek.ShareDirectory{
-			{Name: "Music/Album", Files: []soulseek.ShareEntry{{Name: "cover.jpg", Size: 3}}},
-			{Name: "Music/Album/Disc", Files: []soulseek.ShareEntry{{Name: "song.flac", Size: 8, Private: true}, {Name: "app.exe", Size: 2}}},
+			{Name: `Music\Album`, Files: []soulseek.ShareEntry{{Name: "cover.jpg", Size: 3}}},
+			{Name: `Music\Album\Disc`, Files: []soulseek.ShareEntry{{Name: "song.flac", Size: 8, Private: true}, {Name: "app.exe", Size: 2}}},
 		}, nil
 	}
 	ctx := context.Background()
@@ -170,7 +170,7 @@ func TestPagedFolderDownloadAs(t *testing.T) {
 	must(t, err)
 	s.cfg.Downloads.FiltersEnabled, s.cfg.Downloads.FilterPatterns = true, []string{"*.exe"}
 	for _, recursive := range []bool{false, true} {
-		req := BrowseDownloadRequest{Username: "peer", Revision: page.Revision + 1, Folder: "Music/Album", Recursive: recursive, Destination: "peer/Music/Renamed", DownloadDir: t.TempDir()}
+		req := BrowseDownloadRequest{Username: "peer", Revision: page.Revision + 1, Folder: `Music\Album`, Recursive: recursive, Destination: "peer/Music/Renamed", DownloadDir: t.TempDir()}
 		before := len(s.Downloads())
 		if _, err := s.QueueBrowse(ctx, req); err == nil || len(s.Downloads()) != before {
 			t.Fatal("stale rename queued")

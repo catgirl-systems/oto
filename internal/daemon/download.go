@@ -224,7 +224,7 @@ func (s *Service) runDownload(ctx context.Context, download Download, slots chan
 					err = client.DownloadWithAuthorization(ctx, download.Username, download.Filename, download.Size, offset, file, progress, start, authorize)
 				}
 			} else {
-				err = client.DownloadWithStart(ctx, download.Username, strings.ReplaceAll(download.Filename, "/", "\\"), download.Size, offset, file, progress, start)
+				err = client.DownloadWithStart(ctx, download.Username, download.Filename, download.Size, offset, file, progress, start)
 			}
 			s.mu.Lock()
 			s.stopTransferLocked(id)

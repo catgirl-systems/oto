@@ -40,6 +40,12 @@ func NormalizePath(name string) (string, error) {
 	}
 	return p, nil
 }
+
+// LocalPath maps a peer's wire path to a relative slash path for local use.
+// "\" is the only wire separator, so a "/" there is part of a name
+func LocalPath(wire string) (string, error) {
+	return NormalizePath(strings.ReplaceAll(wire, "/", "_"))
+}
 func SafeJoin(root, name string) (string, error) {
 	p, e := NormalizePath(name)
 	if e != nil {

@@ -23,7 +23,7 @@ func DownloadAsDestination(username, filename, name string) (string, error) {
 	if err := validateDownloadName(name); err != nil {
 		return "", err
 	}
-	remote, err := soulseek.NormalizePath(filename)
+	remote, err := soulseek.LocalPath(filename)
 	if err != nil {
 		return "", err
 	}
@@ -51,19 +51,21 @@ func setFolderDestinations(items []DownloadItem, folder, destination string) err
 	if err != nil {
 		return err
 	}
-	folder, err = soulseek.NormalizePath(folder)
-	if err != nil {
+	if _, err := soulseek.LocalPath(folder); err != nil {
 		return err
 	}
-	segments := strings.Split(folder, "/")
+	segments := wireSegments(folder)
 	for i := range items {
-		relative := items[i].Filename // Both queue paths supply normalized remote names.
+		relative := items[i].Filename
 		for _, segment := range segments {
-			part, rest, ok := strings.Cut(relative, "/")
+			part, rest, ok := strings.Cut(relative, "\\")
 			if !ok || !strings.EqualFold(part, segment) {
 				return errors.New("daemon: file is outside the selected folder")
 			}
 			relative = rest
+		}
+		if relative, err = soulseek.LocalPath(relative); err != nil {
+			return err
 		}
 		items[i].Destination = destination + "/" + relative
 	}

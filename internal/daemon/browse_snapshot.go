@@ -28,9 +28,13 @@ type browseSnapshot struct {
 	total  int
 }
 
-func browsePath(path string) string {
-	return strings.Join(strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '\\' }), "\\")
+// wireSegments splits a peer's path. "/" is not a separator there: a remote
+// name may hold one, and the peer only knows the path exactly as it sent it
+func wireSegments(path string) []string {
+	return strings.FieldsFunc(path, func(r rune) bool { return r == '\\' })
 }
+
+func browsePath(path string) string { return strings.Join(wireSegments(path), "\\") }
 
 func newBrowseSnapshot(groups []soulseek.ShareDirectory, limits soulseek.BrowseLimits) (*browseSnapshot, error) {
 	x := &browseSnapshot{dirs: []browseDirectory{{parent: -1}}, byPath: map[string]int{"": 0}}
@@ -87,7 +91,7 @@ func newBrowseSnapshot(groups []soulseek.ShareDirectory, limits soulseek.BrowseL
 		// Some peers send a relative subpath instead of a basename. Keep that hierarchy.
 		local := group.Files[:0]
 		for _, file := range group.Files {
-			if cut := strings.LastIndexAny(file.Name, "/\\"); cut >= 0 {
+			if cut := strings.LastIndexByte(file.Name, '\\'); cut >= 0 {
 				folder := x.dirs[id].path + "\\" + file.Name[:cut]
 				target, err := ensure(folder, file.Private)
 				if err != nil {
@@ -260,6 +264,8 @@ func (x *browseSnapshot) page(ctx context.Context, req BrowsePageRequest) (Brows
 		}
 	} else {
 		prefix := strings.ToLower(x.dirs[folder].path) + "\\"
+		// the query turned "/" into "\", so names fold the same way to still match
+		fold := func(s string) string { return strings.ReplaceAll(s, "/", "\\") }
 		for id := range x.dirs {
 			if err := ctx.Err(); err != nil {
 				return out, err
@@ -269,6 +275,7 @@ func (x *browseSnapshot) page(ctx context.Context, req BrowsePageRequest) (Brows
 			if folder != 0 && id != folder && !strings.HasPrefix(lower, prefix) {
 				continue
 			}
+			lower = fold(lower)
 			matchesFolder := strings.Contains(lower, query)
 			if id != 0 && matchesFolder {
 				if err := emit(id, -1); err != nil {
@@ -281,9 +288,10 @@ func (x *browseSnapshot) page(ctx context.Context, req BrowsePageRequest) (Brows
 						return out, err
 					}
 				}
-				matches := matchesFolder || strings.Contains(strings.ToLower(file.Name), query)
+				name := fold(strings.ToLower(file.Name))
+				matches := matchesFolder || strings.Contains(name, query)
 				if !matches && strings.Contains(query, "\\") {
-					matches = strings.Contains(lower+"\\"+strings.ToLower(file.Name), query)
+					matches = strings.Contains(lower+"\\"+name, query)
 				}
 				if matches {
 					if err := emit(id, i); err != nil {
@@ -477,15 +485,11 @@ func (s *Service) QueueBrowse(ctx context.Context, req BrowseDownloadRequest) (B
 				continue
 			}
 			entry := x.fileEntry(id, i).ShareEntry
-			name, err := soulseek.NormalizePath(entry.Name)
-			if err != nil {
-				return BrowseDownloadResult{}, err
-			}
-			if seen[name] {
+			if seen[entry.Name] {
 				continue
 			}
-			seen[name] = true
-			items = append(items, DownloadItem{Filename: name, Size: entry.Size, Destination: req.Destination})
+			seen[entry.Name] = true
+			items = append(items, DownloadItem{Filename: entry.Name, Size: entry.Size, Destination: req.Destination})
 		}
 	}
 	if len(items) == 0 {

@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/netip"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -1173,24 +1172,19 @@ func (s *Service) BrowseLocal(path string) ([]soulseek.ShareEntry, error) {
 }
 
 func folderDownloadItems(req FolderDownloadRequest, entries []soulseek.ShareEntry) ([]DownloadItem, error) {
-	folder, err := soulseek.NormalizePath(req.Folder)
-	if err != nil {
-		return nil, err
-	}
+	folder := req.Folder
 	folderLower := strings.ToLower(folder)
-	prefix := folderLower + "/"
+	prefix := folderLower + "\\"
 	seen := make(map[string]bool)
 	var items []DownloadItem
 	for _, entry := range entries {
-		name, err := soulseek.NormalizePath(entry.Name)
-		if err != nil {
-			return nil, err
-		}
+		name := entry.Name
 		nameLower := strings.ToLower(name)
 		if nameLower != folderLower && !strings.HasPrefix(nameLower, prefix) {
 			return nil, fmt.Errorf("daemon: folder response entry outside %q", folder)
 		}
-		if entry.Directory || seen[name] || (!req.Recursive && !strings.EqualFold(path.Dir(name), folder)) {
+		parent := name[:max(strings.LastIndexByte(name, '\\'), 0)]
+		if entry.Directory || seen[name] || (!req.Recursive && !strings.EqualFold(parent, folder)) {
 			continue
 		}
 		seen[name] = true
@@ -1213,9 +1207,7 @@ func withoutExistingFolderDownloads(items []DownloadItem, downloads []Download, 
 			root = defaultDownloadDir
 		}
 		if strings.EqualFold(download.Username, username) && filepath.Clean(root) == filepath.Clean(downloadDir) {
-			if name, err := soulseek.NormalizePath(download.Filename); err == nil {
-				existing[name] = true
-			}
+			existing[download.Filename] = true
 		}
 	}
 	return slices.DeleteFunc(items, func(item DownloadItem) bool { return existing[item.Filename] })
@@ -1226,23 +1218,18 @@ func (s *Service) QueueFolder(ctx context.Context, req FolderDownloadRequest) ([
 	if req.Username == "" {
 		return nil, errors.New("daemon: download username is required")
 	}
-	folder, err := soulseek.NormalizePath(req.Folder)
-	if err != nil {
+	folder := req.Folder
+	if _, err := soulseek.LocalPath(folder); err != nil {
 		return nil, err
 	}
-	req.Folder = folder
 	if err := setFolderDestinations(nil, folder, req.Destination); err != nil {
 		return nil, err
 	}
 	folders := []string{folder}
 	seen := map[string]bool{strings.ToLower(folder): true}
 	if req.Recursive {
-		prefix := strings.ToLower(folder) + "/"
+		prefix := strings.ToLower(folder) + "\\"
 		for _, subfolder := range req.Subfolders {
-			subfolder, err = soulseek.NormalizePath(subfolder)
-			if err != nil {
-				return nil, err
-			}
 			key := strings.ToLower(subfolder)
 			if key != strings.ToLower(folder) && !strings.HasPrefix(key, prefix) {
 				return nil, fmt.Errorf("daemon: subfolder outside %q", folder)
@@ -1360,7 +1347,7 @@ func (s *Service) queueDownloadsWithOffer(ctx context.Context, reqs []DownloadRe
 			root = s.cfg.DownloadDir
 		}
 		for _, item := range req.Files {
-			name, err := soulseek.NormalizePath(item.Filename)
+			name, err := soulseek.LocalPath(item.Filename)
 			if err != nil {
 				s.mu.Unlock()
 				return nil, err
@@ -1392,7 +1379,7 @@ func (s *Service) queueDownloadsWithOffer(ctx context.Context, reqs []DownloadRe
 			if matcher.DownloadExcluded(name) {
 				state, reason = "filtered", "Matched download filter"
 			}
-			out = append(out, Download{ID: fmt.Sprintf("d-%d", sequence), Username: req.Username, Filename: strings.ReplaceAll(name, "/", "\\"), Size: item.Size, Offset: item.Offset, DownloadDir: root, Destination: dest, State: state, Error: reason, CreatedAt: now, UpdatedAt: now})
+			out = append(out, Download{ID: fmt.Sprintf("d-%d", sequence), Username: req.Username, Filename: item.Filename, Size: item.Size, Offset: item.Offset, DownloadDir: root, Destination: dest, State: state, Error: reason, CreatedAt: now, UpdatedAt: now})
 			if received != nil {
 				out[len(out)-1].ID = fmt.Sprintf("d-received-%d", sequence)
 				out[len(out)-1].StatsAccount = received.identity.Account
