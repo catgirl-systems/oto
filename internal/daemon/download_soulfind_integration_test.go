@@ -110,7 +110,7 @@ func TestSoulfindDaemonDownloadLifecycle(t *testing.T) {
 	original := filepath.Join(downloadRoot, firstPeer.username, "Music", firstName)
 	must(t, os.MkdirAll(filepath.Dir(original), 0700))
 	must(t, os.WriteFile(original, []byte("existing"), 0600))
-	first, err := service.QueueDownloads([]DownloadRequest{{Username: firstPeer.username, Files: []DownloadItem{{Filename: "Music/" + firstName, Size: uint64(len(firstContents))}}}})
+	first, err := service.QueueDownloads([]DownloadRequest{{Username: firstPeer.username, Files: []DownloadItem{{Filename: `Music\` + firstName, Size: uint64(len(firstContents))}}}})
 	must(t, err)
 	firstID := first[0].ID
 	waitForIntegration(t, func() bool {
@@ -121,7 +121,7 @@ func TestSoulfindDaemonDownloadLifecycle(t *testing.T) {
 
 	rows, err := service.stateDB.Queries().ListDownloads(context.Background())
 	failIfFmt(t, err != nil || len(rows) != 1 || rows[0].ID != firstID, "queued database rows: %+v %v", rows, err)
-	second, err := service.QueueDownloads([]DownloadRequest{{Username: secondPeer.username, Files: []DownloadItem{{Filename: "Music/" + secondName, Size: uint64(len(secondContents))}}}})
+	second, err := service.QueueDownloads([]DownloadRequest{{Username: secondPeer.username, Files: []DownloadItem{{Filename: `Music\` + secondName, Size: uint64(len(secondContents))}}}})
 	must(t, err)
 	waitForIntegration(t, func() bool {
 		service.mu.RLock()
@@ -183,7 +183,7 @@ func TestSoulfindDaemonRestartsAndResumesDownload(t *testing.T) {
 	downloadRoot, journalPath := t.TempDir(), filepath.Join(t.TempDir(), "state.sqlite3")
 	username := "s" + stamp
 	service := startIntegrationDownloadService(t, address, username, downloadRoot, journalPath, 2)
-	downloads, err := service.QueueDownloads([]DownloadRequest{{Username: peer.username, Files: []DownloadItem{{Filename: "Music/" + filename, Size: uint64(len(contents))}}}})
+	downloads, err := service.QueueDownloads([]DownloadRequest{{Username: peer.username, Files: []DownloadItem{{Filename: `Music\` + filename, Size: uint64(len(contents))}}}})
 	must(t, err)
 	id := downloads[0].ID
 	part := incompletePath(id)
