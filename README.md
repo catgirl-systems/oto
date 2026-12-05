@@ -29,7 +29,7 @@ chmod +x oto
 
 First launch asks for your Soulseek credentials, download directory and shares. Install **ffmpeg** if you want audio metadata; it is optional.
 
-To build instead, with Go 1.25+:
+To build instead, with Go 1.26.10+:
 
 ```sh
 git clone https://github.com/catgirl-systems/oto.git
