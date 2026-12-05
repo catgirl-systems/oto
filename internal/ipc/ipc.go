@@ -87,19 +87,29 @@ func (s *Server) Serve(ctx context.Context) error {
 		return err
 	}
 	s.http = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
-	go func() { <-ctx.Done(); _ = s.http.Shutdown(context.Background()); _ = ln.Close(); _ = os.Remove(s.path) }()
+	go func() { <-ctx.Done(); stopHTTP(s.http); _ = ln.Close(); _ = os.Remove(s.path) }()
 	err = s.http.Serve(ln)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
 	return err
 }
+
+// Shutdown waits 5s on a connection that never sent a request, so the wait is
+// capped and whatever is still open gets closed
+func stopHTTP(server *http.Server) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if server.Shutdown(ctx) != nil {
+		_ = server.Close()
+	}
+}
 func (s *Server) Close() error {
 	if s.listener == nil {
 		return nil // Listen failed; this server never owned the socket.
 	}
 	if s.http != nil {
-		_ = s.http.Shutdown(context.Background())
+		stopHTTP(s.http)
 	}
 	_ = s.listener.Close()
 	return os.Remove(s.path)

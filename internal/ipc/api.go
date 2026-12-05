@@ -220,7 +220,7 @@ func (a *APIServer) startLocked() error {
 
 func (a *APIServer) stopLocked() {
 	if a.http != nil {
-		_ = a.http.Shutdown(context.Background())
+		stopHTTP(a.http)
 		a.http, a.listener = nil, nil
 	}
 }
