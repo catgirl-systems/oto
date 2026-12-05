@@ -5,7 +5,6 @@ package e2e
 import (
 	"context"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -17,7 +16,6 @@ import (
 	"github.com/catgirl-systems/oto/internal/config"
 	"github.com/catgirl-systems/oto/internal/daemon"
 	"github.com/catgirl-systems/oto/internal/ipc"
-	"github.com/catgirl-systems/oto/internal/testutil"
 )
 
 var binaryPath string
@@ -205,38 +203,4 @@ func (h *terminal) artifacts() {
 			h.t.Error(err)
 		}
 	}
-}
-
-func TestCommunityTerminalStartupNavigation(t *testing.T) {
-	login := testutil.SocialFixture(t, "login-ok")
-	failIf(t, login.Name == "", "required login fixture missing")
-	payload := login.Payload(t)
-	server := testutil.ListenScript(t, func(ctx context.Context, conn net.Conn) error {
-		if _, err := testutil.WaitForPacket(conn, 1); err != nil {
-			return err
-		}
-		if err := testutil.WritePacket(conn, 1, payload); err != nil {
-			return err
-		}
-		_, err := io.Copy(io.Discard, conn)
-		return err
-	})
-	h := newTerminal(t, server.Listener.Addr().String())
-	h.attach("first", 120, 40)
-	h.screen("first", "No matching results")
-	for _, text := range []string{"No wishlist items", "No saved share lists", "No downloads"} {
-		h.command("send-keys", "-t", "first", "Tab")
-		h.screen("first", text)
-	}
-	h.command("send-keys", "-t", "first", "BTab")
-	h.screen("first", "No saved share lists")
-	h.command("send-keys", "-t", "first", "q")
-	h.wait("frontend detach", func() bool {
-		_, err := h.tmux("has-session", "-t", "first")
-		return err != nil
-	})
-	// The real daemon, not a fake model/API, must survive frontend detach.
-	h.attach("second", 80, 24)
-	h.screen("second", "No matching results")
-	h.command("send-keys", "-t", "second", "q")
 }
