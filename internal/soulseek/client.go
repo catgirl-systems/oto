@@ -95,7 +95,8 @@ type pendingDownload struct {
 	startTimer         *time.Timer // Protected by Client.mu; only bounds the wait for F.
 	username, filename string
 	size, offset       uint64
-	writer             io.WriterAt
+	dst, writer        io.WriterAt
+	resize             func(uint64) error // set when the peer's file changed size
 	progress           ProgressFunc
 	start              func()
 	authorize          func(netip.Addr) error
@@ -1288,6 +1289,10 @@ func downloadKey(username, filename string) string {
 	return username + "\x00" + clean
 }
 
+// Resizer is a download destination that can drop its partial data and expect
+// size bytes instead, for a peer whose file changed after it was queued
+type Resizer interface{ Resize(size uint64) error }
+
 // Download queues one remote file and receives its F connection into dst.
 func (c *Client) Download(ctx context.Context, username, filename string, size, offset uint64, dst io.WriterAt, progress ProgressFunc) error {
 	return c.DownloadWithStart(ctx, username, filename, size, offset, dst, progress, nil)
@@ -1322,7 +1327,7 @@ func (c *Client) downloadAttempt(ctx context.Context, username, filename string,
 	if observation != nil {
 		ctx = diagnostics.WithLogger(ctx, observation.logger)
 	}
-	pending := &pendingDownload{username: username, filename: filename, size: size, offset: offset, writer: observedWriterAt{WriterAt: dst, observation: observation}, progress: observedProgress(observation, progress), start: start, done: make(chan error, 1), ctx: ctx, observation: observation}
+	pending := &pendingDownload{username: username, filename: filename, size: size, offset: offset, dst: dst, writer: observedWriterAt{WriterAt: dst, observation: observation}, progress: observedProgress(observation, progress), start: start, done: make(chan error, 1), ctx: ctx, observation: observation}
 	pending.authorize = authorize
 	key := downloadKey(username, filename)
 	c.mu.Lock()
@@ -1486,17 +1491,24 @@ func (c *Client) acceptDownload(peer net.Conn, pending *pendingDownload, request
 		c.mu.Unlock()
 		return nil
 	}
-	if pending.size != 0 && request.Size != pending.size {
-		c.mu.Unlock()
-		return errors.New("soulseek: remote file size changed")
-	}
+	// old SoulseekQt reports 0 for files over 2 GB, so the queued size stands
+	size := cmp.Or(request.Size, pending.size)
 	if c.downloads[request.Token] != nil {
 		c.mu.Unlock()
 		return errors.New("soulseek: file connection token already in use")
 	}
-	pending.size, pending.accepted = request.Size, true
+	if pending.size != 0 && size != pending.size {
+		resizer, ok := pending.dst.(Resizer)
+		if !ok {
+			c.mu.Unlock()
+			return errors.New("soulseek: remote file size changed")
+		}
+		// partial bytes belong to the old file; serveFile discards them
+		pending.offset, pending.resize = 0, resizer.Resize
+	}
+	pending.size, pending.accepted = size, true
 	c.downloads[request.Token] = pending
-	attrs := []slog.Attr{slog.String("stage", "control"), slog.Uint64("offset", pending.offset), slog.Uint64("size", request.Size)}
+	attrs := []slog.Attr{slog.String("stage", "control"), slog.Uint64("offset", pending.offset), slog.Uint64("size", size)}
 	if pending.observation != nil {
 		attrs = append(attrs, slog.String("linked_to", pending.observation.id))
 	}
@@ -1515,7 +1527,7 @@ func (c *Client) acceptDownload(peer net.Conn, pending *pendingDownload, request
 	defer peer.SetWriteDeadline(time.Time{})
 	if o := pending.observation; o != nil {
 		o.mu.Lock()
-		o.size = request.Size
+		o.size = size
 		o.mu.Unlock()
 	}
 	c.log(pending.ctx, slog.LevelDebug, "transfer_accepted", nil, attrs...)
@@ -1559,6 +1571,14 @@ func (c *Client) serveFile(peer net.Conn) {
 	}
 	stop := context.AfterFunc(pending.ctx, func() { _ = peer.Close() })
 	defer stop()
+	if pending.resize != nil {
+		if err := pending.resize(pending.size); err != nil {
+			diagnostics.Event(fileLogger, slog.LevelError, "file_setup_failed", err, slog.String("stage", "resize"))
+			pending.finish(err)
+			return
+		}
+		diagnostics.Event(fileLogger, slog.LevelWarn, "file_size_changed", nil, slog.Uint64("size", pending.size))
+	}
 	var offsetBytes [8]byte
 	binary.LittleEndian.PutUint64(offsetBytes[:], pending.offset)
 	if _, err := peer.Write(offsetBytes[:]); err != nil {

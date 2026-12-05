@@ -216,15 +216,22 @@ func (s *Service) runDownload(ctx context.Context, download Download, slots chan
 			s.event(slog.LevelInfo, "download_attempt_started", nil, slog.String("transfer_id", id), slog.String("peer_username", download.Username), slog.Uint64("offset", offset))
 			progress := func(progress soulseek.Progress) { s.updateTransferProgress(id, progress) }
 			start := func() { s.startTransfer(id, offset) }
+			dst := partFile{file, func(size uint64) error {
+				if err := file.Truncate(0); err != nil {
+					return err
+				}
+				offset = 0
+				return s.resizeDownload(id, size)
+			}}
 			if receivedDownload(download) {
 				authorize := s.receivingAuthorization(ctx, client, download)
 				if offer != nil {
-					err = client.ReceiveOfferedFileWithAuthorization(ctx, offer, offset, file, progress, start, authorize)
+					err = client.ReceiveOfferedFileWithAuthorization(ctx, offer, offset, dst, progress, start, authorize)
 				} else {
-					err = client.DownloadWithAuthorization(ctx, download.Username, download.Filename, download.Size, offset, file, progress, start, authorize)
+					err = client.DownloadWithAuthorization(ctx, download.Username, download.Filename, download.Size, offset, dst, progress, start, authorize)
 				}
 			} else {
-				err = client.DownloadWithStart(ctx, download.Username, download.Filename, download.Size, offset, file, progress, start)
+				err = client.DownloadWithStart(ctx, download.Username, download.Filename, download.Size, offset, dst, progress, start)
 			}
 			s.mu.Lock()
 			s.stopTransferLocked(id)
@@ -252,6 +259,30 @@ func (s *Service) runDownload(ctx context.Context, download Download, slots chan
 	if ctx.Err() == nil {
 		s.completeDownloadContext(ctx, id, downloadRoot, partPath)
 	}
+}
+
+// partFile starts over when the peer's file no longer has the queued size
+type partFile struct {
+	*os.File
+	resize func(uint64) error
+}
+
+func (p partFile) Resize(size uint64) error { return p.resize(size) }
+
+func (s *Service) resizeDownload(id string, size uint64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := s.downloadIndexLocked(id)
+	if i < 0 {
+		return os.ErrNotExist
+	}
+	d := &s.journal.Downloads[i]
+	d.Size, d.Offset = size, 0
+	if transfer := s.transfers[id]; transfer.ID != "" {
+		transfer.Total, transfer.Done = size, 0
+		s.transfers[id] = transfer
+	}
+	return s.persistDownloadLocked(*d)
 }
 
 func (s *Service) waitClient(ctx context.Context) (*soulseek.Client, error) {

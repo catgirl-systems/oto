@@ -332,3 +332,72 @@ func TestDownloadFileSetupDeadline(t *testing.T) {
 		})
 	}
 }
+
+type resizableFile struct {
+	*os.File
+	resized *uint64
+}
+
+func (f resizableFile) Resize(size uint64) error {
+	*f.resized = size
+	return f.Truncate(0)
+}
+
+func TestDownloadFollowsPeerReportedSize(t *testing.T) {
+	// reported is the size in the peer's transfer request; 0 is old SoulseekQt above 2 GB
+	for name, reported := range map[string]uint64{"changed": 4, "zero": 0} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			must(t, err)
+			defer listener.Close()
+			client := NewClient(ClientConfig{})
+			defer client.Close()
+			lookup := &peerAddressLookup{done: make(chan struct{}), address: PeerAddress{IP: "127.0.0.1", Port: uint32(listener.Addr().(*net.TCPAddr).Port)}}
+			close(lookup.done)
+			client.addresses["peer"] = lookup
+			file, err := os.CreateTemp(t.TempDir(), "partial")
+			must(t, err)
+			defer file.Close()
+			_, err = file.WriteAt([]byte("stale"), 0)
+			must(t, err)
+			var resized uint64
+			result := make(chan error, 1)
+			go func() {
+				result <- client.Download(ctx, "peer", "song", 8, 5, resizableFile{file, &resized}, nil)
+			}()
+			peer, err := listener.Accept()
+			must(t, err)
+			defer peer.Close()
+			_ = peer.SetDeadline(time.Now().Add(5 * time.Second))
+			_, _, err = ReadInitFrame(peer)
+			must(t, err)
+			_, _, err = ReadFrame(peer)
+			must(t, err)
+			must(t, writeMessage(peer, TransferRequest{Direction: 1, Token: 7, Filename: "song", Size: reported}))
+			if command, _, err := ReadFrame(peer); err != nil || command != PeerTransferResponse {
+				t.Fatalf("transfer response: %d %v", command, err)
+			}
+			left, right := net.Pipe()
+			defer right.Close()
+			go client.serveFile(left)
+			must(t, binary.Write(right, binary.LittleEndian, uint32(7)))
+			var offset uint64
+			must(t, binary.Read(right, binary.LittleEndian, &offset))
+			want, sent, wantOffset := "stalenew", "new", uint64(5)
+			if reported != 0 {
+				want, sent, wantOffset = "next", "next", 0
+			}
+			if offset != wantOffset || resized != reported {
+				t.Fatalf("offset %d resized %d, want %d and %d", offset, resized, wantOffset, reported)
+			}
+			_, err = right.Write([]byte(sent))
+			must(t, err)
+			must(t, <-result)
+			if got, err := os.ReadFile(file.Name()); err != nil || string(got) != want {
+				t.Fatalf("file = %q %v, want %q", got, err, want)
+			}
+		})
+	}
+}

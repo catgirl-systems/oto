@@ -268,3 +268,13 @@ func TestDefaultDirectorySkipsFolderHook(t *testing.T) {
 	s.completeDownload(d.ID, d.DownloadDir, putPartial(t, d.ID, "data"))
 	waitFor(t, func() bool { b, _ := os.ReadFile(logPath); return string(b) == "file\n" })
 }
+
+func TestResizeDownloadRestartsFromZero(t *testing.T) {
+	s := downloadService(t)
+	downloads, err := s.QueueDownloads([]DownloadRequest{{Username: "peer", Files: []DownloadItem{{Filename: "song", Size: 20}}}})
+	must(t, err)
+	must(t, s.resizeDownload(downloads[0].ID, 4))
+	if d, tr := s.Downloads()[0], s.Transfers()[0]; d.Size != 4 || d.Offset != 0 || tr.Total != 4 || tr.Done != 0 {
+		t.Fatalf("resized download %+v transfer %+v", d, tr)
+	}
+}
