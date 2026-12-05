@@ -12,7 +12,7 @@ jobs:
   generated:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install pinned sqlc
         run: |
           set -eu
@@ -32,10 +32,10 @@ jobs:
     needs: generated
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: 1.25.x
+          go-version: 1.27.x
           cache: true
       - run: go test -race ./...
       - run: go vet ./...
@@ -75,12 +75,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: 1.25.x
+          go-version: 1.27.x
           cache: true
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: nicotine-plus/nicotine-plus
           ref: 0e2a467269255572906f8360e89f70ddc40f7076
@@ -95,7 +95,7 @@ jobs:
         run: go test -tags communitye2e -count=1 -v ./internal/e2e
       - name: Preserve isolated failure artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: community-failures
           path: ${{ runner.temp }}/community-artifacts
@@ -107,11 +107,11 @@ jobs:
     timeout-minutes: 10
     services:
       soulfind:
-        image: ghcr.io/soulfind-dev/soulfind@sha256:714f9eb97793bdd3b88ebebe2bc6a63d7dbf343f93da7f09d3de95a456efb910
+        image: ghcr.io/soulfind-dev/soulfind@sha256:ecb418118de72f6a988ea5b353ed9b7f2c04f045354298f0b925ed5879be551d
         ports:
           - 2242:2242
       slskd:
-        image: slskd/slskd@sha256:ecd4026d4f8fb504e2cc55323efa2c1f5b56d20d3686b018249cc36b48ea17a6
+        image: slskd/slskd@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
         env:
           SLSKD_NO_AUTH: "true"
           SLSKD_SLSK_ADDRESS: soulfind
@@ -126,10 +126,10 @@ jobs:
         volumes:
           - /tmp/oto-slskd:/app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: 1.25.x
+          go-version: 1.27.x
           cache: true
       - name: Test Soulfind integration
         env:
@@ -144,10 +144,10 @@ jobs:
     needs: generated
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version: 1.25.x
+          go-version: 1.27.x
           cache: true
       - name: Install real audio tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
