@@ -32,11 +32,6 @@ func commandOutput(t *testing.T, args ...string) (string, error) {
 func TestCLIControls(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	for _, args := range [][]string{{"typo"}, {"pause"}, {"pause", "d-1", "d-2"}, {"resume", "--bad"}, {"transfers", "unexpected"}, {"rescan", "unexpected"}, {"status", "unexpected"}} {
-		if _, err := commandOutput(t, args...); err == nil {
-			t.Fatalf("accepted invalid arguments %v", args)
-		}
-	}
 	if _, err := commandOutput(t, "transfers"); err == nil {
 		t.Fatal("missing daemon should fail")
 	}

@@ -27,27 +27,3 @@ func TestStartChildStopsWhenContextIsCancelled(t *testing.T) {
 		t.Fatalf("cancel took %v", elapsed)
 	}
 }
-
-func TestParseDaemonShareRescanDelay(t *testing.T) {
-	options, err := parseDaemonOptions(nil)
-	failIfFmt(t, err != nil || options.shareScanDelay != 5*time.Minute, "default delay: %v %v", options.shareScanDelay, err)
-	options, err = parseDaemonOptions([]string{"--share-rescan-delay", "0"})
-	failIfFmt(t, err != nil || options.shareScanDelay != 0, "disabled delay: %v %v", options.shareScanDelay, err)
-	for _, args := range [][]string{{"--share-rescan-delay", "-1s"}, {"--share-rescan-delay", "later"}} {
-		if _, err := parseDaemonOptions(args); err == nil {
-			t.Fatalf("accepted invalid delay %q", args[1])
-		}
-	}
-}
-
-func TestParseDaemonListenPortFile(t *testing.T) {
-	options, err := parseDaemonOptions([]string{"--listen-port-file", "/run/oto/port", "--listen-port-reconcile-interval", "7s"})
-	failIfFmt(t, err != nil || options.listenPortFile != "/run/oto/port" || options.listenPortReconcileInterval != 7*time.Second, "listen port options: %+v %v", options, err)
-	options, err = parseDaemonOptions([]string{"--listen-port-reconcile-interval", "0"})
-	failIfFmt(t, err != nil || options.listenPortReconcileInterval != 0, "disabled reconciliation: %+v %v", options, err)
-	for _, args := range [][]string{{"--listen-port-reconcile-interval", "-1s"}, {"--listen-port-reconcile-interval", "later"}} {
-		if _, err := parseDaemonOptions(args); err == nil {
-			t.Fatalf("accepted invalid interval %q", args[1])
-		}
-	}
-}

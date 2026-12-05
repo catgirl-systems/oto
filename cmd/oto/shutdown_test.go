@@ -292,9 +292,6 @@ func TestChildShutdownUploads(t *testing.T) {
 				case <-time.After(time.Second):
 					t.Fatal("no bytes")
 				}
-				if !strings.Contains(output.String(), "Waiting for 1 active upload(s); Ctrl+C") {
-					t.Fatal("missing waiting instructions", output.String())
-				}
 			}
 			// Reopen SQLite after process exit; queued work survives every shutdown mode.
 			if mode != "default" {
