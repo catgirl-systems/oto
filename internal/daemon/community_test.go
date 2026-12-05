@@ -8,6 +8,7 @@ import (
 	"net"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -382,4 +383,17 @@ func TestCommunityOfflineAccountCycleFencesRequests(t *testing.T) {
 	failIfFmt(t, before.Account != after.Account || before.Daemon != after.Daemon || after.Session <= before.Session, "reused identity: %+v %+v", before, after)
 	users, err := s.CommunityUsers(ctx, CommunityUsersRequest{CommunityIdentity: after.CommunityIdentity})
 	failIfFmt(t, err != nil || len(users.Users) != 0, "old leases restored: %+v %v", users, err)
+}
+
+func TestServerAnnouncementStaysUnreadUntilDismissed(t *testing.T) {
+	s := downloadService(t)
+	must(t, s.communityUpdate(context.Background(), CommunityIdentity{}, soulseek.Announcement{Text: "one\x1b[2J"}))
+	first := s.Snapshot().ServerAnnouncement
+	must(t, s.communityUpdate(context.Background(), CommunityIdentity{}, soulseek.Announcement{Text: "two"}))
+	got := s.Snapshot().ServerAnnouncement
+	failIfFmt(t, got.Sequence <= first.Sequence || !strings.Contains(got.Text, "one�[2J\n\n") || !strings.HasSuffix(got.Text, "\ntwo"), "unread announcements: %+v after %+v", got, first)
+	s.DismissServerAnnouncement(first.Sequence)
+	failIf(t, s.Snapshot().ServerAnnouncement.Text != got.Text, "a stale dismissal dropped a newer announcement")
+	s.DismissServerAnnouncement(got.Sequence)
+	failIf(t, s.Snapshot().ServerAnnouncement.Text != "", "dismissed announcement is still unread")
 }

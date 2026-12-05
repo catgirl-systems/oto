@@ -13,6 +13,7 @@ const (
 	ServerUnwatchUser     uint32 = 6
 	ServerUserStatus      uint32 = 7
 	ServerUserStats       uint32 = 36
+	ServerAnnouncement    uint32 = 66
 	ServerSendUploadSpeed uint32 = 121 // a finished upload's average speed
 	MaxUsernameBytes             = 1024
 )
@@ -27,6 +28,7 @@ func (WatchUserResponse) socialMessage() {}
 func (UserPresence) socialMessage()      {}
 func (UserStatistics) socialMessage()    {}
 func (PeerAddress) socialMessage()       {}
+func (Announcement) socialMessage()      {}
 
 // ValidateUsername validates without folding, trimming or rewriting identity.
 func ValidateUsername(username string) error {
@@ -100,6 +102,14 @@ type UserStatistics struct {
 	Stats    UserStats
 }
 
+type Announcement struct{ Text string }
+
+// trailing bytes are ignored so a new server field cannot end the session
+func DecodeAnnouncement(payload []byte) (Announcement, error) {
+	d := NewDecoder(payload)
+	return Announcement{Text: d.String()}, d.Err()
+}
+
 func decodeUserStatus(d *Decoder) UserStatus {
 	n := d.U32()
 	if n > uint32(UserStatusOnline) {
@@ -163,6 +173,8 @@ func DecodeServerMessage(command uint32, payload []byte) (any, error) {
 		return DecodeUserStatistics(payload)
 	case ServerPrivateMessage:
 		return DecodePrivateMessage(payload)
+	case ServerAnnouncement:
+		return DecodeAnnouncement(payload)
 	case ServerRoomMessage, ServerPublicFeedMessage:
 		return DecodeRoomMessage(payload, command == ServerPublicFeedMessage)
 	case ServerJoinRoom:

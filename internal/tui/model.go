@@ -266,6 +266,7 @@ type model struct {
 	receivingEditor                        *receivingEditor
 	apiEditor                              *apiEditor
 	apiNotice                              string
+	announcementSeen                       uint64
 	activityBusy                           bool
 	activityRequest                        uint64
 	activityQueued                         daemon.CommunityIdentity

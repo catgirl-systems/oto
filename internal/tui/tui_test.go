@@ -932,6 +932,21 @@ func TestFilterCompletionCyclesBackward(t *testing.T) {
 	failIfFmt(t, m.input != "public:" || m.workspace != workspaceSearch, "shift+tab completion = %q in workspace %d", m.input, m.workspace)
 }
 
+func TestServerAnnouncementDialog(t *testing.T) {
+	m := newModel(context.Background(), nil, "", false, config.Default())
+	m.width, m.height = 80, 24
+	unread := statusMsg{snapshot: daemon.Snapshot{ServerAnnouncement: daemon.ServerAnnouncement{Sequence: 7, Text: "maintenance at noon"}}}
+	m.applyStatus(unread)
+	failIf(t, !strings.Contains(m.View().Content, "maintenance at noon"), "announcement was not shown")
+	m.key(key("q"))
+	failIf(t, m.commandOutput == nil, "a typed q closed the announcement")
+	if cmd := m.key(key("esc")); cmd == nil || m.commandOutput != nil {
+		t.Fatal("esc did not dismiss the announcement")
+	}
+	m.applyStatus(unread)
+	failIf(t, m.commandOutput != nil, "announcement reopened while its dismissal was in flight")
+}
+
 func TestTreeNavigationGroupingAndRecursiveSelection(t *testing.T) {
 	results := []result{
 		{user: "peer", path: `music/album/a.flac`},

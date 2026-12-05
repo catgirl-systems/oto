@@ -364,6 +364,10 @@ func (c *Client) Rescan(ctx context.Context) ([]config.Share, error) {
 	return x, err
 }
 
+func (c *Client) DismissServerAnnouncement(ctx context.Context, sequence uint64) error {
+	return c.Do(ctx, http.MethodDelete, fmt.Sprint("/v1/server-announcement/", sequence), nil, nil)
+}
+
 func (c *Client) NetworkInterfaces(ctx context.Context) ([]string, error) {
 	var names []string
 	err := c.Do(ctx, "GET", "/v1/network/interfaces", nil, &names)

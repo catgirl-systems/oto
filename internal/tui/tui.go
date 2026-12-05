@@ -1096,6 +1096,9 @@ func (m *model) applyStatus(x statusMsg) tea.Cmd {
 		} else {
 			m.apiNotice = ""
 		}
+		if a := x.snapshot.ServerAnnouncement; a.Text != "" && a.Sequence != m.announcementSeen && m.activeModal() == nil {
+			m.commandOutput = &commandOutput{title: "Server announcement", text: a.Text, announcement: a.Sequence}
+		}
 		notification := x.snapshot.DownloadNotification
 		bell := notification.SessionID != "" && notification.SessionID == m.downloadNotification.SessionID && notification.Sequence > m.downloadNotification.Sequence
 		if notification.SessionID != m.downloadNotification.SessionID || notification.Sequence >= m.downloadNotification.Sequence {

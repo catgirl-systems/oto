@@ -24,6 +24,7 @@ type commandOutput struct {
 	text         string
 	title        string
 	scroll       int
+	announcement uint64 // daemon sequence to dismiss on close
 	broadcast    *broadcastOutput
 	sharedPrompt *sharedSendPrompt
 }
@@ -112,9 +113,15 @@ func (m *model) commandOutputKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.commandOutput == nil {
 		return nil
 	}
-	if key := k.String(); key == "esc" || key == "q" {
+	// an announcement can open while the user types, so a stray "q" must not close it
+	if key, sequence := k.String(), m.commandOutput.announcement; key == "esc" || key == "q" && sequence == 0 {
 		m.commandOutput = nil
-		return nil
+		if sequence == 0 {
+			return nil
+		}
+		m.announcementSeen = sequence
+		client, ctx := m.client, m.ctx
+		return func() tea.Msg { _ = client.DismissServerAnnouncement(ctx, sequence); return nil }
 	}
 	scrollKey(k.String(), &m.commandOutput.scroll, max(1, m.height-3))
 	m.commandOutput.scroll = min(m.commandOutput.scroll, len(m.commandOutput.text))

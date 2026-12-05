@@ -74,6 +74,15 @@ func (s *Server) registerStateRoutes() {
 		}{snapshot()}, nil
 	})
 	route(s, scopeAuthed, huma.Operation{
+		OperationID: "dismiss-server-announcement", Method: http.MethodDelete, Path: "/v1/server-announcement/{sequence}",
+		Summary: "Mark the unread server announcement as read",
+	}, func(ctx context.Context, input *struct {
+		Sequence uint64 `path:"sequence" doc:"Sequence of the announcement shown to the user"`
+	}) (*struct{}, error) {
+		s.service.DismissServerAnnouncement(input.Sequence)
+		return &struct{}{}, nil
+	})
+	route(s, scopeAuthed, huma.Operation{
 		OperationID: "get-logs", Method: http.MethodGet, Path: "/v1/logs",
 		Summary: "Recent diagnostic log lines", Errors: []int{503},
 	}, func(ctx context.Context, input *struct {

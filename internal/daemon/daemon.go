@@ -85,6 +85,7 @@ type Snapshot struct {
 	ShareIndexRevision    uint64               `json:"share_index_revision"`
 	DownloadNotification  DownloadNotification `json:"download_notification"`
 	BuddyNotification     DownloadNotification `json:"buddy_notification"`
+	ServerAnnouncement    ServerAnnouncement   `json:"server_announcement"`
 	Downloads             []Download           `json:"downloads"`
 	Transfers             []Transfer           `json:"transfers"`
 }
@@ -278,6 +279,7 @@ type Service struct {
 	shareIndexBuilder      func(context.Context, []config.Share) (*soulseek.ShareIndex, error)
 	downloadNotification   DownloadNotification
 	buddyNotifyActive      bool
+	serverAnnouncement     ServerAnnouncement
 	desktopNotify          func(context.Context, string, string) error
 	shareScanGate          chan struct{}
 	scanCtx                context.Context
@@ -448,6 +450,7 @@ func (s *Service) snapshot(withTransfers bool) Snapshot {
 	}
 	snapshot.CommunityCapabilities = communityCapabilities()
 	snapshot.BuddyNotification = s.community.buddyNotification
+	snapshot.ServerAnnouncement = s.serverAnnouncement
 	if s.shuttingDown {
 		snapshot.Shutdown = &ShutdownStatus{}
 		if s.shutdownClient != nil {

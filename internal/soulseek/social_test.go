@@ -333,3 +333,13 @@ func TestCommunityInterruptedFrameRetiresTransport(t *testing.T) {
 		t.Fatal("new frame sent after a partial frame")
 	}
 }
+
+func TestAnnouncementDecodesPastUnknownFields(t *testing.T) {
+	var e Encoder
+	e.String("maintenance at noon")
+	e.U32(7) // a field a later server version may append
+	m, err := DecodeServerMessage(ServerAnnouncement, e.Payload())
+	if a, ok := m.(Announcement); err != nil || !ok || a.Text != "maintenance at noon" {
+		t.Fatalf("announcement = %#v %v", m, err)
+	}
+}

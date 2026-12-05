@@ -227,8 +227,12 @@ func (s *Service) retireCommunityLocked() {
 }
 
 func (s *Service) communityUpdate(ctx context.Context, identity CommunityIdentity, message soulseek.SocialMessage) error {
-	if private, ok := message.(soulseek.PrivateMessage); ok {
-		return s.receiveCommunityPrivate(ctx, identity, private)
+	switch m := message.(type) {
+	case soulseek.PrivateMessage:
+		return s.receiveCommunityPrivate(ctx, identity, m)
+	case soulseek.Announcement:
+		s.receiveServerAnnouncement(m.Text)
+		return nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
