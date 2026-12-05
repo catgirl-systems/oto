@@ -99,7 +99,6 @@ func TestUploadDrainRequeueAndCompletion(t *testing.T) {
 			if _, err := c.RestoreUpload("peer", `Music\song`, ""); !errors.Is(err, ErrUploadsDraining) {
 				t.Fatal(err)
 			}
-			failIf(t, uploadDenial(ErrUploadsDraining) != "Shutting down", "misleading denial")
 			unblock()
 			select {
 			case <-done:

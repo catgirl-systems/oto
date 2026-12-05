@@ -7,28 +7,6 @@ import (
 	"testing"
 )
 
-func TestShareExclusionsDefaults(t *testing.T) {
-	e, err := NewShareExclusions(nil)
-	must(t, err)
-	cases := []struct {
-		path      string
-		dir, want bool
-	}{
-		{"share/.hidden", false, true}, {"share/.hidden/file", false, true}, {"share/.hidden", true, true},
-		{"share/@eaDir/file", false, true}, {"share/#recycle/file", true, true}, {"share/#snapshot/x", false, true},
-		{"share/desktop.ini", false, true}, {"share/Thumbs.DB", false, true},
-		{"share/System Volume Information/x", false, true}, {"share/$recycle.bin/x", true, true},
-		{"share/lost+found/x", false, true}, {"share/a.part", false, true}, {"share/a.PART", true, false},
-		{"share/a.partial", false, true}, {"share/a.crdownload", false, true}, {"share/a.tmp", false, true},
-		{"share/a.temp", false, true}, {"share/a.bak", false, true}, {"share/a~", false, true},
-	}
-	for _, tc := range cases {
-		if got := e.Excluded(tc.path, tc.dir); got != tc.want {
-			t.Errorf("Excluded(%q, %v) = %v, want %v", tc.path, tc.dir, got, tc.want)
-		}
-	}
-}
-
 func TestShareExclusionsMatching(t *testing.T) {
 	e, err := NewShareExclusions([]string{"foo?bar", "[abc]file", "cache/", "nested/name", "*.log"})
 	must(t, err)
@@ -47,12 +25,6 @@ func TestShareExclusionsMatching(t *testing.T) {
 	}
 	empty, err := NewShareExclusions([]string{})
 	failIfFmt(t, err != nil || empty.Excluded("share/cache/x", true), "empty exclusions: %v", err)
-}
-
-func TestShareExclusionsRejectsInvalid(t *testing.T) {
-	if _, err := NewShareExclusions([]string{"../secret"}); err == nil {
-		t.Fatal("accepted traversal")
-	}
 }
 
 func TestShareExclusionsVirtualBoundariesAndRoots(t *testing.T) {

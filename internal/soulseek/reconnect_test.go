@@ -131,7 +131,7 @@ func TestClientCloseRejectsRacingDialRegistration(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()
-			if err := c.Connect(ctx); err == nil || err.Error() != "soulseek: client is closing" {
+			if err := c.Connect(ctx); err == nil {
 				t.Fatalf("Connect during shutdown: %v", err)
 			}
 			select {

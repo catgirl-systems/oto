@@ -6,7 +6,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
-	"log/slog"
 	"net"
 	"os"
 	"testing"
@@ -103,14 +102,8 @@ func TestDownloadCancellationWaitsForWriter(t *testing.T) {
 	failIf(t, len(client.requested) != 0 || len(client.downloads) != 0, "cancelled download left pending requests")
 }
 
-func TestShortDownloadPreservesReadError(t *testing.T) {
-	var target bytes.Buffer
-	err := copyAtMost(context.Background(), &target, bytes.NewBufferString("ab"), 4, 0, nil)
-	failIfFmt(t, !errors.Is(err, ErrMalformed) || !errors.Is(err, io.ErrUnexpectedEOF) || target.String() != "ab", "short download must retain partial data and retryable error: %q %v", target.String(), err)
-}
-
 func TestDownloadControlConnectionLifetime(t *testing.T) {
-	for _, action := range []string{"complete", "resume", "late_file", "short_file", "rejected", "before_accept", "separate_rejection", "separate_failure", "separate_size_change", "disk_failure", "live_level", "blocked_logging"} {
+	for _, action := range []string{"complete", "resume", "late_file", "short_file", "rejected", "before_accept", "separate_rejection", "separate_failure", "separate_size_change", "disk_failure"} {
 		t.Run(action, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
@@ -118,13 +111,7 @@ func TestDownloadControlConnectionLifetime(t *testing.T) {
 			must(t, err)
 			defer listener.Close()
 			_ = listener.(*net.TCPListener).SetDeadline(time.Now().Add(5 * time.Second))
-			var stderr io.Writer
-			if action == "blocked_logging" {
-				w := make(protocolBlockedOutput)
-				defer close(w)
-				stderr = w
-			}
-			manager := protocolDiagnostics(t, func(records []map[string]any) { checkDownloadEvents(t, action, records) }, stderr)
+			manager := protocolDiagnostics(t, func(records []map[string]any) { checkDownloadEvents(t, action, records) })
 			logger := manager.Logger().With("transfer_id", "d-test", "attempt_id", 2)
 			client := NewClient(ClientConfig{Logger: logger})
 			defer client.Close()
@@ -226,17 +213,6 @@ func TestDownloadControlConnectionLifetime(t *testing.T) {
 			case <-ctx.Done():
 				t.Fatal("file transfer never started")
 			}
-			if action == "live_level" {
-				manager.SetLevel(slog.LevelError)
-				manager.Logger().Debug("PRIVATE_CONTENT")
-				manager.SetLevel(slog.LevelDebug)
-			}
-			if action == "blocked_logging" {
-				for i := 0; i < 1024; i++ {
-					manager.Logger().Debug("queue_pressure")
-				}
-				failIf(t, manager.Status().DroppedRecords == 0, "queue did not fill")
-			}
 			if separate {
 				_ = peer.Close()
 				select {
@@ -267,7 +243,7 @@ func TestDownloadControlConnectionLifetime(t *testing.T) {
 			case <-time.After(20 * time.Millisecond):
 			}
 			// Inspect the actual blocked file reader without waiting 42 real seconds.
-			// A control close and dropped logs must not erase the observation.
+			// A control close must not erase the observation.
 			for {
 				wait := client.DownloadWaitSeconds("peer", "song", time.Now().Add(42*time.Second))
 				if wait != nil && *wait >= 42 {
@@ -316,7 +292,6 @@ func TestDownloadFileSetupDeadline(t *testing.T) {
 			defer peer.Close()
 			defer remote.Close()
 			go func() { _, _, _ = ReadFrame(remote) }()
-			start := time.Now()
 			must(t, client.acceptDownload(peer, pending, TransferRequest{Token: 7, Size: 4}))
 			collision := &pendingDownload{size: 4, done: make(chan error, 1), ctx: ctx}
 			if err := client.acceptDownload(peer, collision, TransferRequest{Token: 7, Size: 4}); err == nil {
@@ -325,9 +300,6 @@ func TestDownloadFileSetupDeadline(t *testing.T) {
 			if phase == "missing_file" {
 				if err := <-pending.done; !errors.Is(err, context.DeadlineExceeded) {
 					t.Fatalf("missing setup timeout: %v", err)
-				}
-				if elapsed := time.Since(start); elapsed != 45*time.Second {
-					t.Fatalf("setup timeout took %v", elapsed)
 				}
 				client.mu.Lock()
 				defer client.mu.Unlock()

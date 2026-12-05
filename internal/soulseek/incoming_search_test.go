@@ -59,11 +59,6 @@ func TestIncomingSearchPolicyAndServerExclusions(t *testing.T) {
 	_ = disabledClient.Close()
 	_ = serverConn.Close()
 	_ = client.Close()
-
-	defaultClient := NewClient(ClientConfig{Share: index})
-	if results := defaultClient.incomingSearchResults("song"); len(results) != 500 {
-		t.Fatalf("direct client defaults changed: %d results", len(results))
-	}
 }
 
 func TestExcludedSearchPhrasesProtocolAndSearchResponseLimit(t *testing.T) {

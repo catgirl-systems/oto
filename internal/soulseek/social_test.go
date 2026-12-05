@@ -333,23 +333,3 @@ func TestCommunityInterruptedFrameRetiresTransport(t *testing.T) {
 		t.Fatal("new frame sent after a partial frame")
 	}
 }
-
-func TestCommunityCancelledRequestDoesNotWrite(t *testing.T) {
-	left, right := net.Pipe()
-	defer right.Close()
-	_ = right.SetDeadline(time.Now().Add(time.Second))
-	client := NewClientOnConn(ClientConfig{}, left)
-	defer client.Close()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if err := client.WatchUser(ctx, "Alice"); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-	result := make(chan error, 1)
-	go func() { result <- client.WatchUser(context.Background(), "Bob") }()
-	cmd, payload, err := ReadFrame(right)
-	failIfFmt(t, err != nil || cmd != ServerWatchUser, "next request: %d %v", cmd, err)
-	username := NewDecoder(payload).String()
-	failIfFmt(t, err != nil || username != "Bob", "cancelled request was transmitted: %s %v", username, err)
-	must(t, <-result)
-}

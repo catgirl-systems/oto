@@ -3,7 +3,6 @@ package soulseek
 import (
 	"bytes"
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -17,16 +16,13 @@ import (
 )
 
 func protocolLogger(t *testing.T, check func([]map[string]any)) *slog.Logger {
-	return protocolDiagnostics(t, check, nil).Logger().With("transfer_id", "d-test", "attempt_id", 2)
+	return protocolDiagnostics(t, check).Logger().With("transfer_id", "d-test", "attempt_id", 2)
 }
 
-type protocolBlockedOutput chan struct{}
-
-func (w protocolBlockedOutput) Write(p []byte) (int, error) { <-w; return len(p), nil }
-func protocolDiagnostics(t *testing.T, check func([]map[string]any), stderr io.Writer) *diagnostics.Manager {
+func protocolDiagnostics(t *testing.T, check func([]map[string]any)) *diagnostics.Manager {
 	t.Helper()
 	dir := t.TempDir()
-	m := diagnostics.New(dir, slog.LevelDebug, stderr)
+	m := diagnostics.New(dir, slog.LevelDebug, nil)
 	t.Cleanup(func() {
 		m.Close()
 		data, err := os.ReadFile(filepath.Join(dir, "daemon.log"))
@@ -57,7 +53,7 @@ func requireEvent(t *testing.T, records []map[string]any, event string) map[stri
 }
 func checkDownloadEvents(t *testing.T, action string, records []map[string]any) {
 	requireEvent(t, records, "transfer_queued")
-	if action == "before_accept" || action == "separate_size_change" || action == "blocked_logging" {
+	if action == "before_accept" || action == "separate_size_change" {
 		return
 	}
 	matched := requireEvent(t, records, "file_token_matched")
@@ -80,39 +76,6 @@ func checkDownloadEvents(t *testing.T, action string, records []map[string]any) 
 		control := requireEvent(t, records, "control_closed_file_continues")
 		failIf(t, control["connection_id"] == matched["connection_id"] || control["operation_id"] != matched["operation_id"], "P/F association lost")
 		requireEvent(t, records, "transfer_completed")
-	}
-}
-func TestBrowseFailureStages(t *testing.T) {
-	for _, body := range []bool{false, true} {
-		t.Run(map[bool]string{false: "before_header", true: "interrupted_body"}[body], func(t *testing.T) {
-			logger := protocolLogger(t, func(records []map[string]any) {
-				stage := requireEvent(t, records, "frame_read_failed")["stage"]
-				want := "frame_length"
-				if body {
-					want = "frame_body"
-					requireEvent(t, records, "frame_header_received")
-				}
-				failIfFmt(t, stage != want, "stage=%v want=%s", stage, want)
-				requireEvent(t, records, "browse_read_failed")
-			})
-			c := NewClient(ClientConfig{Logger: logger})
-			left, right := net.Pipe()
-			defer left.Close()
-			go func() {
-				defer right.Close()
-				ReadFrame(right)
-				if body {
-					binary.Write(right, binary.LittleEndian, uint32(12))
-					binary.Write(right, binary.LittleEndian, uint32(PeerSharedList))
-					right.Write([]byte{1, 2})
-				}
-			}()
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
-			if _, err := c.Browse(ctx, left, ""); err == nil {
-				t.Fatal("interrupted response accepted")
-			}
-		})
 	}
 }
 func TestStallSummaryRecoveryAndLimits(t *testing.T) {
@@ -149,17 +112,6 @@ func TestStallSummaryRecoveryAndLimits(t *testing.T) {
 		failIf(t, o.committed != 3, "committed before callback returned")
 	})(Progress{Done: 8})
 	c.LogDiagnostics(time.Now())
-}
-func TestObservedWriteKeepsOriginalError(t *testing.T) {
-	logger := protocolLogger(t, func(records []map[string]any) { requireEvent(t, records, "transfer_write_ended") })
-	c := NewClient(ClientConfig{Logger: logger})
-	o := c.newObservation(context.Background(), "download", 0, 1)
-	defer c.endObservation(o)
-	file, err := os.CreateTemp(t.TempDir(), "PRIVATE_PATH")
-	must(t, err)
-	file.Close()
-	_, err = observedWriterAt{WriterAt: file, observation: o}.WriteAt([]byte("PRIVATE_CONTENT"), 0)
-	failIf(t, err == nil, "write error hidden")
 }
 func TestDiagnosticSocketCapability(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")

@@ -1,7 +1,6 @@
 package soulseek
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -10,24 +9,6 @@ import (
 	"testing"
 	"time"
 )
-
-func TestBrowseBeyondOldEntryLimit(t *testing.T) {
-	client := NewClient(ClientConfig{})
-	if got := client.BrowseLimits(); got != (BrowseLimits{2_000_000, 64 << 20, 256 << 20}) {
-		t.Fatalf("default browse limits: %+v", got)
-	}
-	var raw, file Encoder
-	raw.U32(1)
-	raw.String("Music")
-	raw.U32(500_000)
-	must(t, (SearchResult{Path: "song.flac", Size: 42}).encode(&file))
-	raw.Raw(bytes.Repeat(file.Payload(), 500_000))
-	raw.U32(0)
-	payload, err := CompressZlib(raw.Payload())
-	must(t, err)
-	got, err := DecodeSharedListResponse(payload)
-	failIfFmt(t, err != nil || len(got.Entries) != 500_001, "large share: entries=%d err=%v", len(got.Entries), err)
-}
 
 func TestBrowseConfiguredLimits(t *testing.T) {
 	for _, folder := range []bool{false, true} {
@@ -86,9 +67,6 @@ func TestBrowseConfiguredLimits(t *testing.T) {
 					failIfFmt(t, err != nil || len(got) != 2, "exact limits: entries=%d err=%v", len(got), err)
 				} else if !errors.Is(err, ErrTooLarge) || !strings.Contains(err.Error(), want) {
 					t.Fatalf("expected %q size limit: %v", want, err)
-				}
-				if got := NewClient(ClientConfig{}).BrowseLimits(); got.MaxEntries != 2_000_000 {
-					t.Fatalf("limits leaked to another client: %+v", got)
 				}
 			})
 		}

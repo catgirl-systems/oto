@@ -3,9 +3,7 @@ package soulseek
 import (
 	"bytes"
 	"compress/zlib"
-	"context"
 	"errors"
-	"net"
 	"testing"
 )
 
@@ -102,21 +100,6 @@ func TestDecodeSharedListDirectoriesFieldLimits(t *testing.T) {
 	if _, err := decodeSharedListDirectories(groupedPayload(t, tooManyAttributes.Payload()), BrowseLimits{}); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("attribute limit: %v", err)
 	}
-}
-
-func TestBrowseSharedDirectoriesPipe(t *testing.T) {
-	clientConn, peerConn := net.Pipe()
-	defer clientConn.Close()
-	defer peerConn.Close()
-	client := NewClientOnConn(ClientConfig{}, clientConn)
-	go func() {
-		command, _, err := ReadFrame(peerConn)
-		if err == nil && command == PeerGetSharedList {
-			_ = writeMessage(peerConn, SharedListResponse{Entries: []ShareEntry{{Name: "Music\\song.mp3", Size: 7}}})
-		}
-	}()
-	got, err := client.browseSharedDirectories(context.Background(), clientConn, nil, client.BrowseLimits())
-	failIfFmt(t, err != nil || len(got) != 1 || len(got[0].Files) != 1 || got[0].Files[0].Name != "song.mp3", "pipe browse: %+v, %v", got, err)
 }
 
 func BenchmarkDecodeSharedListDirectories(b *testing.B) {

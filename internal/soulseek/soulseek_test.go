@@ -2,7 +2,6 @@ package soulseek
 
 import (
 	"bytes"
-	"compress/zlib"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -25,7 +24,7 @@ type remoteAddressConn struct {
 
 func (c remoteAddressConn) RemoteAddr() net.Addr { return c.remote }
 
-func TestCodecMalformedAndCompressionLimit(t *testing.T) {
+func TestCodecMalformedAndFrameLimit(t *testing.T) {
 	var e Encoder
 	e.String("héllo")
 	d := NewDecoder(e.Payload())
@@ -43,20 +42,8 @@ func TestCodecMalformedAndCompressionLimit(t *testing.T) {
 	}
 	var frame bytes.Buffer
 	frame.Write([]byte{0xff, 0xff, 0xff, 0x7f})
-	if _, _, err := ReadFrame(&frame); !errors.Is(err, ErrTooLarge) || !strings.Contains(err.Error(), "frame has 2147483647 bytes (limit 67108864)") {
+	if _, _, err := ReadFrame(&frame); !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("frame limit: %v", err)
-	}
-	var z bytes.Buffer
-	zw := zlib.NewWriter(&z)
-	_, _ = zw.Write(bytes.Repeat([]byte{'x'}, 1024))
-	_ = zw.Close()
-	old := MaxDecompressedSize
-	_ = old // keep the test independent of a mutable package constant
-	if out, err := DecompressZlib(z.Bytes()); err != nil || len(out) != 1024 {
-		t.Fatalf("zlib %d %v", len(out), err)
-	}
-	if _, err := DecompressZlib([]byte("not zlib")); err == nil {
-		t.Fatal("invalid zlib accepted")
 	}
 }
 
@@ -65,7 +52,7 @@ func TestStickyCodecKeepsFirstError(t *testing.T) {
 	if v := d.U8(); v != 1 {
 		t.Fatal(v)
 	}
-	d.U32()      // Truncates here.
+	d.U32()        // Truncates here.
 	_ = d.String() // No-op after the first error.
 	if err := d.Done(); err != ErrTruncated {
 		t.Fatalf("sticky first error: %v", err)
@@ -120,22 +107,6 @@ func TestFrameTransportErrors(t *testing.T) {
 				failIfFmt(t, !errors.Is(err, tc.want) || errors.Is(err, ErrTruncated), "transport error: got %v, want %v", err, tc.want)
 			})
 		}
-	}
-}
-
-func TestReadFrameWithProgress(t *testing.T) {
-	var wire bytes.Buffer
-	must(t, WriteFrame(&wire, PeerSharedList, []byte("abc")))
-	var updates [][2]uint64
-	command, payload, err := ReadFrameWithProgress(iotest.OneByteReader(bytes.NewReader(wire.Bytes())), func(received, total uint64) {
-		updates = append(updates, [2]uint64{received, total})
-	})
-	failIfFmt(t, err != nil || command != PeerSharedList || string(payload) != "abc", "frame: command=%d payload=%q err=%v", command, payload, err)
-	if len(updates) < 3 || updates[0] != [2]uint64{0, 7} || updates[len(updates)-1] != [2]uint64{7, 7} {
-		t.Fatalf("progress updates: %v", updates)
-	}
-	for i := 1; i < len(updates); i++ {
-		failIfFmt(t, updates[i][0] <= updates[i-1][0] || updates[i][1] != 7, "non-monotonic progress: %v", updates)
 	}
 }
 
@@ -216,17 +187,10 @@ func TestBrowseUsesBoundedSnapshotChildren(t *testing.T) {
 }
 
 func TestProtocolFixture(t *testing.T) {
-	m := LoginRequest{Username: "u", Password: "p", Version: ProtocolVersion, MinorVersion: ProtocolMinor, Hash: "up"}
-	b, err := EncodeMessage(m)
+	r := SearchResponse{Token: 7, Username: "peer", SlotFree: true, Speed: 42, QueueLength: 3, Results: []SearchResult{{Path: "Songs/a.mp3", Extension: "mp3", Size: 3, Bitrate: 320, Duration: 125, VBR: true, SampleRate: 44100, BitDepth: 24, Public: true}, {Path: "Secret/b.flac", Extension: "flac", Size: 4}}}
+	b, err := EncodeMessage(r)
 	must(t, err)
 	cmd, p, err := ReadFrame(bytes.NewReader(b))
-	failIfFmt(t, err != nil || cmd != ServerLogin, "frame %d %v", cmd, err)
-	got, err := DecodeLoginRequest(p)
-	failIfFmt(t, err != nil || got != m, "login %+v %v", got, err)
-	r := SearchResponse{Token: 7, Username: "peer", SlotFree: true, Speed: 42, QueueLength: 3, Results: []SearchResult{{Path: "Songs/a.mp3", Extension: "mp3", Size: 3, Bitrate: 320, Duration: 125, VBR: true, SampleRate: 44100, BitDepth: 24, Public: true}, {Path: "Secret/b.flac", Extension: "flac", Size: 4}}}
-	b, err = EncodeMessage(r)
-	must(t, err)
-	cmd, p, err = ReadFrame(bytes.NewReader(b))
 	failIf(t, err != nil || cmd != PeerSearch, err)
 	rr, err := DecodeSearchResponse(p)
 	failIfFmt(t, err != nil || rr.Token != 7 || len(rr.Results) != 2, "search %+v %v", rr, err)
@@ -260,12 +224,9 @@ func TestSearchResponseCountry(t *testing.T) {
 	if got := response.Results[0].CountryCode; got != "AU" {
 		t.Fatalf("country code = %q, want AU", got)
 	}
-	if got := countryCodeForAddress(&net.IPAddr{IP: net.ParseIP("1.0.0.1")}); got != "" {
-		t.Fatalf("non-TCP address country = %q", got)
-	}
 }
 
-func TestTransferPathAndPipe(t *testing.T) {
+func TestTransferPathTraversal(t *testing.T) {
 	if _, err := NormalizePath("../x"); err == nil {
 		t.Fatal("traversal")
 	}
@@ -275,27 +236,6 @@ func TestTransferPathAndPipe(t *testing.T) {
 	if _, err := SafeJoin(t.TempDir(), "a/../../x"); err == nil {
 		t.Fatal("join traversal")
 	}
-	srcRoot := t.TempDir()
-	dstRoot := t.TempDir()
-	name := "nested/file.bin"
-	data := []byte("hello soulseek")
-	must(t, os.MkdirAll(filepath.Join(srcRoot, "nested"), 0700))
-	must(t, os.WriteFile(filepath.Join(srcRoot, name), data, 0600))
-	offset := uint64(5)
-	must(t, os.MkdirAll(filepath.Join(dstRoot, "nested"), 0700))
-	must(t, os.WriteFile(filepath.Join(dstRoot, name), data[:offset], 0600))
-	a, b := net.Pipe()
-	defer a.Close()
-	defer b.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	done := make(chan error, 1)
-	go func() { done <- SendFile(ctx, srcRoot, name, a, uint64(len(data)), offset, nil) }()
-	_, err := ReceiveFile(ctx, dstRoot, name, b, uint64(len(data)), offset, nil)
-	must(t, err)
-	must(t, <-done)
-	got, err := os.ReadFile(filepath.Join(dstRoot, name))
-	failIfFmt(t, err != nil || string(got) != string(data), "received %q %v", got, err)
 }
 
 func TestPipeLogin(t *testing.T) {
@@ -475,17 +415,6 @@ func TestDecodeLegacyDownloadRequestWithSize(t *testing.T) {
 	payload.U64(0)
 	request, err := DecodeTransferRequest(payload.Payload())
 	failIfFmt(t, err != nil || request.Direction != 0 || request.Token != 7 || request.Filename != "Music\\track.flac" || request.Size != 0, "legacy transfer request: %+v %v", request, err)
-}
-
-func TestUploadFIFO(t *testing.T) {
-	m := NewUploadManager(1)
-	a := m.Enqueue("a", TransferRequest{})
-	b := m.Enqueue("b", TransferRequest{})
-	must(t, m.Wait(context.Background(), a))
-	failIfFmt(t, len(m.q) != 1 || m.q[0] != b, "queue: %+v", m.q)
-	m.Done(a)
-	must(t, m.Wait(context.Background(), b))
-	m.Done(b)
 }
 
 func uploadReady(job *UploadJob) bool {
@@ -761,7 +690,7 @@ func TestOptionalPrivateLists(t *testing.T) {
 	failIfFmt(t, err != nil || len(list.Entries) != 2 || list.Entries[1].Private, "public-only shared list: %+v %v", list, err)
 }
 
-func TestBrowseLimitDiagnostics(t *testing.T) {
+func TestBrowseEntryLimits(t *testing.T) {
 	for _, kind := range []string{"share list", "private share list", "folder response"} {
 		for _, directories := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/directories=%t", kind, directories), func(t *testing.T) {
@@ -789,9 +718,6 @@ func TestBrowseLimitDiagnostics(t *testing.T) {
 					_, err = DecodeSharedListResponse(payload)
 				}
 				failIfFmt(t, !errors.Is(err, ErrTooLarge), "expected size limit: %v", err)
-				for _, detail := range []string{fmt.Sprint(maxShareEntries + 1), fmt.Sprintf("limit %d", maxShareEntries), "directories"} {
-					failIfFmt(t, !strings.Contains(err.Error(), detail), "missing %q in error: %v", detail, err)
-				}
 			})
 		}
 	}

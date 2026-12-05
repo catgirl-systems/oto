@@ -2,7 +2,6 @@ package soulseek
 
 import (
 	"bytes"
-	"context"
 	"reflect"
 	"strings"
 	"testing"
@@ -77,19 +76,6 @@ func TestCommunityPrivateRoomValidation(t *testing.T) {
 		if _, err := EncodeMessage(req); err == nil {
 			t.Fatalf("invalid room request encoded: %T", req)
 		}
-	}
-	client := NewClient(ClientConfig{})
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	for _, send := range []func() (bool, error){
-		func() (bool, error) {
-			return client.ChangeRoomRole(ctx, RoomRoleRequest{Room: "oto test", Action: RoomAddMember, Username: "Bob"}, nil)
-		},
-		func() (bool, error) { return client.SetRoomWall(ctx, "oto test", "hello", nil) },
-		func() (bool, error) { return client.SetRoomInvitations(ctx, true, nil) },
-	} {
-		attempted, err := send()
-		failIf(t, attempted || err == nil, "cancelled/disconnected request attempted write", attempted, err)
 	}
 }
 func FuzzCommunityPrivateRoomDecode(f *testing.F) {

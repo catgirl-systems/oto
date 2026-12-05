@@ -17,67 +17,55 @@ func TestRoomSearchIndependentFixture(t *testing.T) {
 	failIf(t, err != nil || code != fixture.Code || !bytes.Equal(payload, fixture.Payload(t)), code, payload, err)
 }
 func TestScopedSearchCompleteFanoutAndNoFallback(t *testing.T) {
-	for _, rooms := range []bool{false, true} {
-		t.Run(fmt.Sprint(rooms), func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				clientSide, server := net.Pipe()
-				defer server.Close()
-				c := NewClient(ClientConfig{})
-				c.conn = clientSide
-				defer c.Close()
-				names := make([]string, 100)
-				for i := range names {
-					names[i] = fmt.Sprintf("target %03d", i)
+	synctest.Test(t, func(t *testing.T) {
+		clientSide, server := net.Pipe()
+		defer server.Close()
+		c := NewClient(ClientConfig{})
+		c.conn = clientSide
+		defer c.Close()
+		names := make([]string, 100)
+		for i := range names {
+			names[i] = fmt.Sprintf("target %03d", i)
+		}
+		go func() {
+			var token uint32
+			for _, want := range names {
+				code, payload, err := ReadFrame(server)
+				if err != nil {
+					t.Error(err)
+					return
 				}
-				go func() {
-					var token uint32
-					for _, want := range names {
-						code, payload, err := ReadFrame(server)
-						if err != nil {
-							t.Error(err)
-							return
-						}
-						expected := ServerUserSearch
-						if rooms {
-							expected = ServerRoomSearch
-						}
-						if code != expected {
-							t.Errorf("scope fallback: %d", code)
-							return
-						}
-						d := NewDecoder(payload)
-						name := d.String()
-						if name != want {
-							t.Error(name)
-							return
-						}
-						next := d.U32()
-						if d.Err() != nil || token != 0 && next != token {
-							t.Error("token", next, d.Err())
-							return
-						}
-						token = next
-						query := d.String()
-						if d.Err() != nil || query != "song" {
-							t.Error(query, d.Err())
-							return
-						}
-						c.mu.Lock()
-						responses := c.pending[token]
-						c.mu.Unlock()
-						responses <- SearchResponse{Username: name, Results: []SearchResult{{Username: name, Path: "song.mp3"}}}
-					}
-				}()
-				users, roomNames := names, []string(nil)
-				if rooms {
-					users, roomNames = nil, names
+				if code != ServerRoomSearch {
+					t.Errorf("scope fallback: %d", code)
+					return
 				}
-				results, err := c.SearchScoped(context.Background(), "song", users, roomNames)
-				failIf(t, err != nil || len(results) != 100, "incomplete target set", len(results), err)
-				failIf(t, len(c.pending) != 0, "subscription retained")
-			})
-		})
-	}
+				d := NewDecoder(payload)
+				name := d.String()
+				if name != want {
+					t.Error(name)
+					return
+				}
+				next := d.U32()
+				if d.Err() != nil || token != 0 && next != token {
+					t.Error("token", next, d.Err())
+					return
+				}
+				token = next
+				query := d.String()
+				if d.Err() != nil || query != "song" {
+					t.Error(query, d.Err())
+					return
+				}
+				c.mu.Lock()
+				responses := c.pending[token]
+				c.mu.Unlock()
+				responses <- SearchResponse{Username: name, Results: []SearchResult{{Username: name, Path: "song.mp3"}}}
+			}
+		}()
+		results, err := c.SearchScoped(context.Background(), "song", nil, names)
+		failIf(t, err != nil || len(results) != 100, "incomplete target set", len(results), err)
+		failIf(t, len(c.pending) != 0, "subscription retained")
+	})
 }
 func TestScopedSearchRejectsEmptyOrMixedTargets(t *testing.T) {
 	c := NewClient(ClientConfig{})

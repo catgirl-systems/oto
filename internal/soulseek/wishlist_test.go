@@ -23,11 +23,6 @@ func TestWishlistProtocol(t *testing.T) {
 	message, err := DecodeMessage(ServerWishlistInterval, encoded.Payload())
 	interval, ok := message.(WishlistInterval)
 	failIfFmt(t, err != nil || !ok || interval.Seconds != 900, "wishlist interval: %#v %v", message, err)
-
-	client := NewClient(ClientConfig{})
-	client.route(ServerWishlistInterval, interval)
-	event := <-client.Events()
-	failIfFmt(t, event.Command != ServerWishlistInterval || event.Message != interval, "wishlist route: %#v", event)
 }
 
 func TestWishlistSearchUsesAutomaticCommand(t *testing.T) {

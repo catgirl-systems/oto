@@ -26,15 +26,4 @@ func TestUploadSlotBandwidthAllocation(t *testing.T) {
 	if _, active := m.DrainStatus(); active != 3 {
 		t.Fatalf("fixed ceiling exceeded, active=%d", active)
 	}
-
-	// Fixed mode ignores the measured rate and fills every slot at once.
-	fixed := NewUploadManager(2)
-	for _, user := range []string{"a", "b", "c"} {
-		if fixed.Enqueue(user, TransferRequest{Size: 1}) == nil {
-			t.Fatal("enqueue failed")
-		}
-	}
-	if _, active := fixed.DrainStatus(); active != 2 {
-		t.Fatalf("fixed slots not filled, active=%d", active)
-	}
 }

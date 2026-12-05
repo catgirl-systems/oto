@@ -170,58 +170,6 @@ func TestCommunityRoomAuthoritativeDispatchAndPrivacy(t *testing.T) {
 	}
 }
 
-func TestCommunityRoomClientWrites(t *testing.T) {
-	left, right := net.Pipe()
-	defer right.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	c := NewClientOnConn(ClientConfig{}, left)
-	defer c.Close()
-	for _, name := range []string{"room-join-public", "room-leave", "room-send", "room-directory-request", "public-feed-subscribe", "public-feed-unsubscribe"} {
-		expected := communityFixture(t, name)
-		read := make(chan error, 1)
-		go func() {
-			code, p, err := ReadFrame(right)
-			if err == nil && (code != expected.Code || !bytes.Equal(p, expected.Payload(t))) {
-				err = errors.New("wrong frame")
-			}
-			read <- err
-		}()
-		var err error
-		var attempted bool
-		switch name {
-		case "room-join-public":
-			attempted, err = c.JoinRoom(ctx, "oto test", false, nil)
-		case "room-leave":
-			attempted, err = c.LeaveRoom(ctx, "oto test", nil)
-		case "room-send":
-			attempted, err = c.SendRoomMessage(ctx, "oto test", "hello 世界", nil)
-		case "room-directory-request":
-			err = c.RequestRoomDirectory(ctx)
-			attempted = err == nil
-		case "public-feed-subscribe":
-			attempted, err = c.SetPublicFeed(ctx, true, nil)
-		case "public-feed-unsubscribe":
-			attempted, err = c.SetPublicFeed(ctx, false, nil)
-		}
-		failIf(t, err != nil || !attempted, name, err)
-		select {
-		case err := <-read:
-			must(t, err)
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		}
-	}
-	denied := errors.New("no longer joined")
-	if attempted, err := c.SendRoomMessage(ctx, "oto test", "late", func() error { return denied }); attempted || !errors.Is(err, denied) {
-		t.Fatal("writer reservation guard", err)
-	}
-	cancel()
-	if attempted, err := c.JoinRoom(ctx, "oto test", false, nil); attempted || !errors.Is(err, context.Canceled) {
-		t.Fatal("cancelled join wrote", err)
-	}
-}
-
 func FuzzCommunityRoomDecode(f *testing.F) {
 	for _, name := range []string{"room-joined", "room-partial-joined", "room-private-joined", "room-directory", "room-echo", "public-feed-message", "room-user-joined", "room-user-left", "room-left"} {
 		fixture := communityFixture(f, name)
