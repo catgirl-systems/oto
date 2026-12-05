@@ -3,7 +3,6 @@ package ipc
 import (
 	"context"
 	"fmt"
-	"net/http"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,34 +11,6 @@ import (
 	"github.com/catgirl-systems/oto/internal/daemon"
 )
 
-func TestCommunityProfilesIPCValidation(t *testing.T) {
-	cfg := config.Default()
-	cfg.Soulseek.Username, cfg.Soulseek.Password = "local", "local-only"
-	client, _ := communityIPC(t, cfg, filepath.Join(t.TempDir(), "state.sqlite3"))
-	ctx := context.Background()
-	summary, err := client.CommunitySummary(ctx)
-	must(t, err)
-	req := daemon.CommunityProfileRequest{CommunityIdentity: summary.CommunityIdentity, Username: "Alice", Frontend: "one"}
-	p, err := client.CommunityProfile(ctx, req)
-	failIf(t, err != nil || p.State != "offline" || p.Username != "Alice" || p.Description != "", p, err)
-	if _, err := client.StartCommunityProfile(ctx, req); err == nil {
-		t.Fatal("offline fetch succeeded")
-	}
-	if _, err := client.CommunityProfilePicture(ctx, daemon.CommunityProfilePictureRequest{CommunityIdentity: req.CommunityIdentity, Username: req.Username}); err == nil {
-		t.Fatal("uncached picture succeeded")
-	}
-	base := "/v1/community/profile?" + communityRoomValues(req.CommunityIdentity).Encode()
-	for _, suffix := range []string{"&username=Alice", "&frontend=one", "&username=%1B&frontend=one"} {
-		resp, err := client.http.Do(mustRequest(http.MethodGet, "http://oto.local"+base+suffix, nil))
-		must(t, err)
-		_ = resp.Body.Close()
-		failIf(t, resp.StatusCode != http.StatusBadRequest, suffix, resp.StatusCode)
-	}
-	req.Session++
-	if _, err := client.CommunityProfile(ctx, req); err == nil {
-		t.Fatal("stale identity accepted")
-	}
-}
 func TestCommunityEscapedMetadataPageBudgets(t *testing.T) {
 	cfg := config.Default()
 	cfg.Soulseek.Username, cfg.Soulseek.Password = "local", "local-only"

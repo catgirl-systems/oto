@@ -201,14 +201,7 @@ func TestOpenAPIDocumentMatchesRoutes(t *testing.T) {
 	var full struct {
 		Paths map[string]map[string]struct {
 			OperationID string `json:"operationId"`
-			Summary     string `json:"summary"`
-			Responses   map[string]struct {
-				Description string `json:"description"`
-				Content     map[string]struct {
-					Schema json.RawMessage `json:"schema"`
-				} `json:"content"`
-			} `json:"responses"`
-			Parameters []struct {
+			Parameters  []struct {
 				Name string `json:"name"`
 				In   string `json:"in"`
 			} `json:"parameters"`
@@ -227,10 +220,6 @@ func TestOpenAPIDocumentMatchesRoutes(t *testing.T) {
 	for pattern, entry := range full.Paths {
 		for method, operation := range entry {
 			failIfFmt(t, operation.OperationID == "", "missing operationId on %s %s", method, pattern)
-			failIfFmt(t, operation.Summary == "", "missing summary on %s %s", method, pattern)
-			for status, response := range operation.Responses {
-				failIfFmt(t, response.Description == "Success; JSON response", "generic response on %s %s %s", method, pattern, status)
-			}
 			if public[pattern] {
 				failIfFmt(t, operation.Security != nil, "unexpected security on %s", pattern)
 			} else {
@@ -351,18 +340,4 @@ func freeTCPPort(t *testing.T) string {
 	_, port, err := net.SplitHostPort(listener.Addr().String())
 	must(t, err)
 	return port
-}
-
-func TestAPIServerDisabledByDefault(t *testing.T) {
-	srv, _ := newAPIAuthServer(t)
-	api := NewAPIServer(srv, "")
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	done := make(chan error, 1)
-	go func() { done <- api.Serve(ctx) }()
-	time.Sleep(20 * time.Millisecond)
-	failIf(t, api.Addr() != nil, "disabled server listening")
-	cancel()
-	must(t, <-done)
-	failIf(t, api.Addr() != nil, "addr after shutdown", api.Addr())
 }

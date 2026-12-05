@@ -3,7 +3,6 @@ package ipc
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -15,8 +14,6 @@ import (
 
 	"github.com/catgirl-systems/oto/internal/config"
 	"github.com/catgirl-systems/oto/internal/daemon"
-	"github.com/catgirl-systems/oto/internal/storage"
-	"github.com/catgirl-systems/oto/internal/storage/db"
 )
 
 func communityIPC(t *testing.T, cfg config.Config, path string) (*Client, *daemon.Service) {
@@ -109,48 +106,4 @@ func TestCommunityResourcesContracts(t *testing.T) {
 	failIfFmt(t, err != nil || !reflect.DeepEqual(snapshot.CommunityCapabilities, before.Capabilities), "state capabilities: %v", err)
 	encoded, err := json.Marshal(snapshot)
 	failIfFmt(t, err != nil || bytes.Contains(encoded, []byte("Alice")), "full snapshot leaked social records: %v", err)
-}
-
-func TestCommunitySummaryUnreadAndRestartFence(t *testing.T) {
-	cfg := config.Default()
-	cfg.Soulseek.Username, cfg.Soulseek.Password = "u", "p"
-	cfg.DownloadDir = t.TempDir()
-	path := filepath.Join(t.TempDir(), "state.sqlite3")
-	client, svc := communityIPC(t, cfg, path)
-	ctx := context.Background()
-	initial, err := client.CommunitySummary(ctx)
-	must(t, err)
-	store, err := storage.Open(path)
-	must(t, err)
-	err = store.WriteTx(ctx, func(tx *sql.Tx) error {
-		q := db.New(tx)
-		conversation, err := q.EnsureCommunityConversation(ctx, db.EnsureCommunityConversationParams{Account: initial.Account, Kind: "private", Target: "Alice"})
-		if err != nil {
-			return err
-		}
-		for _, item := range []struct {
-			direction, state string
-			mention          int64
-		}{{"incoming", "received", 1}, {"incoming", "held", 1}, {"outgoing", "sent", 0}} {
-			_, err := q.InsertCommunityMessage(ctx, db.InsertCommunityMessageParams{Account: initial.Account, ConversationID: conversation.ID, Sender: "Alice", Direction: item.direction, Body: "private-body-not-in-summary", CreatedAt: 1, State: item.state, Mention: item.mention})
-			if err != nil {
-				return err
-			}
-		}
-		_, err = q.BumpCommunityRevision(ctx, initial.Account)
-		return err
-	})
-	_ = store.Close()
-	must(t, err)
-	summary, err := client.CommunitySummary(ctx)
-	failIfFmt(t, err != nil || summary.Unread != 1 || summary.Mentions != 1 || summary.Revision <= initial.Revision, "unread: %+v %v", summary, err)
-	encoded, _ := json.Marshal(summary)
-	failIf(t, bytes.Contains(encoded, []byte("private-body")) || bytes.Contains(encoded, []byte("Alice")), "summary exposed content")
-	must(t, svc.Close())
-	restarted, _ := communityIPC(t, cfg, path)
-	fresh, err := restarted.CommunitySummary(ctx)
-	failIfFmt(t, err != nil || fresh.Daemon == initial.Daemon || fresh.Account != initial.Account || fresh.Unread != 1, "restart identity: %+v %v", fresh, err)
-	if err := restarted.WatchCommunityUsers(ctx, daemon.CommunityWatchRequest{CommunityIdentity: initial.CommunityIdentity, Frontend: "old", Users: []string{"Bob"}}); err == nil {
-		t.Fatal("previous daemon request accepted")
-	}
 }

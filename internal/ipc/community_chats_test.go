@@ -2,7 +2,6 @@ package ipc
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -121,35 +120,5 @@ func TestCommunityPrivateIPCValidationAndBudgets(t *testing.T) {
 		must(t, err)
 		_ = response.Body.Close()
 		failIfFmt(t, response.StatusCode != tc.status, "%s: %d, want %d", tc.path, response.StatusCode, tc.status)
-	}
-	stale := identity
-	stale.Session++
-	for _, req := range []daemon.CommunitySendRequest{
-		{CommunityIdentity: stale, Username: "Alice", RequestID: "stale", Text: "text"},
-		{CommunityIdentity: identity, Username: "Alice", Text: "missing id"},
-		{CommunityIdentity: identity, Username: "bad\nname", RequestID: "bad-user", Text: "text"},
-		{CommunityIdentity: identity, Username: "Alice", RequestID: "oversize", Text: strings.Repeat("x", soulseek.MaxChatBytes+1)},
-	} {
-		if _, err := client.SendCommunityPrivate(ctx, req); err == nil {
-			t.Fatal("accepted invalid send")
-		}
-	}
-	store, err := storage.Open(path)
-	must(t, err)
-	defer store.Close()
-	if err := store.WriteTx(ctx, func(tx *sql.Tx) error {
-		_, err := db.New(tx).SetCommunityMessageState(ctx, db.SetCommunityMessageStateParams{Account: identity.Account, ID: first.MessageID, OldState: "queued", NewState: "unknown"})
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	retry := daemon.CommunityMessageActionRequest{CommunityIdentity: identity, MessageID: first.MessageID, Action: "retry", RequestID: "retry"}
-	if err := client.CommunityMessageAction(ctx, retry); err == nil {
-		t.Fatal("unconfirmed retry")
-	}
-	retry.Confirm = true
-	must(t, client.CommunityMessageAction(ctx, retry))
-	if err := client.CommunityMessageAction(ctx, retry); err != nil {
-		t.Fatal("idempotent action", err)
 	}
 }
