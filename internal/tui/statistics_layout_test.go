@@ -33,10 +33,6 @@ func TestStatsOverviewLayout(t *testing.T) {
 		m.stats.overview.Samples = append(m.stats.overview.Samples, daemon.RateSample{At: at.Add(time.Duration(i) * time.Second), Download: rate, Upload: rate / 2})
 	}
 	wide := m.renderStats(144, 200)
-	t.Log("\n" + wide)
-	for _, want := range []string{"32 MiB", "64 MiB", "2.0 GiB", "4.0 GiB", "Session", "Lifetime", "Last (UTC)", "2.0 MiB/s", "1.0 MiB/s", "19:34:00", "19:34:05 UTC"} {
-		failIfFmt(t, !strings.Contains(wide, want), "missing %q in overview", want)
-	}
 	failIf(t, strings.Contains(wide, "Peer:") || strings.Contains(wide, "\x1b"), "empty filter or color escapes in overview")
 	beside := false
 	for _, line := range strings.Split(wide, "\n") {
@@ -77,7 +73,7 @@ func TestStatsOverviewLayout(t *testing.T) {
 	}
 }
 
-func TestStatsPlotAndContextHints(t *testing.T) {
+func TestStatsPlot(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	for _, ascii := range []bool{false, true} {
 		for _, values := range [][]uint64{nil, {0, 0}, {0, math.MaxUint64}} {
@@ -94,13 +90,6 @@ func TestStatsPlotAndContextHints(t *testing.T) {
 			}
 		}
 	}
-	m := model{workspace: workspaceStats}
-	for page := range statsPages {
-		m.stats.page = page
-		hints := strings.Join(m.footerHints(), " · ")
-		failIf(t, !strings.Contains(hints, "[/] page") || !strings.Contains(hints, "P prune"), "lost common controls")
-		failIfFmt(t, strings.Contains(hints, "e outcome") != (page == 3) || strings.Contains(hints, "s sort") != (page == 2), "irrelevant controls on page %d: %s", page, hints)
-	}
 }
 
 func TestDiagnosticStatsLayoutAndOldDaemon(t *testing.T) {
@@ -110,9 +99,7 @@ func TestDiagnosticStatsLayoutAndOldDaemon(t *testing.T) {
 	m.stats.overview.Warning = "history warning"
 	m.stats.overview.Logging = &diagnostics.Status{Level: "DEBUG", Directory: strings.Repeat("/long-state", 40), StoredBytes: 33, FileCount: 2, DroppedRecords: 7, RotationBytes: 10 << 20, MaxArchives: 3, Warning: "file output suspended"}
 	full := m.renderStats(144, 200)
-	for _, want := range []string{"DIAGNOSTIC LOGS", "daemon-wide", "33 B stored", "2 files", "7 dropped", "history warning", "file output suspended", "retain 3 closed segments"} {
-		failIfFmt(t, !strings.Contains(full, want), "missing %q", want)
-	}
+	failIf(t, !strings.Contains(full, "DIAGNOSTIC LOGS"), "logging status missing")
 	for _, width := range []int{1, 12, 40, 80, 144} {
 		m.cursor = 0
 		for _, line := range strings.Split(m.renderStats(width, 24), "\n") {

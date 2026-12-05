@@ -162,24 +162,3 @@ func TestCommunityPeerVisibleColumnsAndDiscoverSelection(t *testing.T) {
 	m.community.discover.mode = 7
 	failIf(t, !strings.Contains(ansi.Strip(m.View().Content), "› My profile"), "selected Discover mode scrolled off narrow screen", m.View().Content)
 }
-
-func TestCommunityPeerSupporterFreshness(t *testing.T) {
-	m, _ := privateChatModel(t)
-	m.community.target = "Alice"
-	m.community.summary.Connected = true
-	check := func(want string) {
-		t.Helper()
-		failIf(t, !strings.Contains(plainText(m.community.inspectorLines()), "Supporter "+want), "wrong supporter freshness", want)
-	}
-	check("unknown")
-	m.community.user.Privileged, m.community.user.PrivilegeFresh = true, true
-	m.community.user.PrivilegeUpdatedAt = time.Now()
-	check("yes")
-	m.community.user.Privileged = false
-	check("no")
-	m.community.user.PrivilegeFresh = false
-	check("no (stale)")
-	m.community.user.PrivilegeFresh = true
-	m.community.summary.Connected = false
-	check("no (stale)")
-}

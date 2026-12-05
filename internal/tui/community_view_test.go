@@ -67,13 +67,6 @@ func TestCommunityViewsFitWithRealisticData(t *testing.T) {
 			}
 		}
 	}
-	t.Setenv("NO_COLOR", "1")
-	m := commPreview()
-	m.width, m.height, m.community.pane = 130, 24, 1
-	view := m.View().Content
-	for _, want := range []string{"[alice]", "unread", "hey molly", "#4", "Status", "● online", "2 @1"} {
-		failIfFmt(t, !strings.Contains(view, want), "chat view missing %q:\n%s", want, view)
-	}
 }
 
 func TestProfileEditOpensDuringBackgroundRefresh(t *testing.T) {

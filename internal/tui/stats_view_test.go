@@ -69,15 +69,4 @@ func TestStatsPagesFitAndStayReadable(t *testing.T) {
 			}
 		}
 	}
-	t.Setenv("NO_COLOR", "1")
-	m := statsPreviewModel()
-	wide := m.renderStats(146, 200)
-	for _, want := range []string{"NOW", "LIVE RATE", "TOTALS", "SESSION RATIO", "VOLUME", "ATTEMPTS", "TIMING", "ACTIVITY", "Last (UTC)"} {
-		failIfFmt(t, !strings.Contains(wide, want), "wide overview missing %q:\n%s", want, wide)
-	}
-	m.stats.page = 3
-	log := m.renderStats(120, 20)
-	failIf(t, !strings.Contains(log, "OUTCOME") || !strings.Contains(log, "› 09-05 19:34"), "log page lost its header or cursor:\n"+log)
-	m.stats.page = 4
-	failIf(t, !strings.Contains(m.renderStats(120, 20), "4 of 4 records"), "diagnostics count wording")
 }

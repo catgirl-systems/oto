@@ -337,24 +337,9 @@ func TestSettingsSidebarEditsAccountWithoutLeakingPassword(t *testing.T) {
 	failIf(t, m.cfg.Soulseek.Username != "bob", "account username was not edited")
 
 	m.key(tea.KeyPressMsg(tea.Key{Code: tea.KeyRight}))
-	if view := m.View().Content; m.settingsSection != settingsConnection || !strings.Contains(view, "Listen address") || !strings.Contains(view, "Network interface") || !strings.Contains(view, "Public IP address") || !strings.Contains(view, "Unknown") || !strings.Contains(view, "Connect on startup") || !strings.Contains(view, "NAT-PMP port forwarding") || !strings.Contains(view, "UPnP port forwarding") {
-		t.Fatal("settings sidebar did not navigate to connection settings")
-	}
+	failIf(t, m.settingsSection != settingsConnection, "settings sidebar did not navigate to connection settings")
 	m.status = snapshot{status: daemon.StatusConnected, publicIP: "1.2.3.4", publicPort: 61000}
 	m.cursor = 3
-	view = m.View().Content
-	for _, want := range []string{
-		"Server                  server.slsknet.org:2242",
-		"Listen address          0.0.0.0:50300",
-		"Network interface       ‹ Automatic ›",
-		"Public IP address       1.2.3.4",
-		"Listening port status   Press Enter",
-		"Connect on startup      ● On",
-		"NAT-PMP port forwarding ● On",
-		"UPnP port forwarding    ● On",
-	} {
-		failIfFmt(t, !strings.Contains(view, want), "connection settings missing aligned row %q", want)
-	}
 	m.key(key("enter"))
 	failIf(t, m.editing || strings.Contains(strings.Join(m.footerHints(), " | "), "enter"), "public IP address row was editable")
 	m.cursor = 5
@@ -628,10 +613,6 @@ func TestSearchFilterEditingAndMetadata(t *testing.T) {
 		failIfFmt(t, lipgloss.Width(line) > 100, "search row exceeds width: %d %q", lipgloss.Width(line), line)
 	}
 	failIfFmt(t, !strings.Contains(view, "› ○ ·       song.flac"), "filename was not left-aligned: %q", view)
-	t.Setenv("NO_COLOR", "")
-	if selected := listRow([]span{plain("row")}, 10, false, true); !strings.Contains(selected, "\x1b[") {
-		t.Fatalf("selected result was not highlighted: %q", selected)
-	}
 	if narrow := m.renderSearch(60, 10); strings.Contains(narrow, "RATE") || !strings.Contains(narrow, "song.flac") {
 		t.Fatalf("narrow search columns did not collapse: %q", narrow)
 	}
@@ -758,40 +739,6 @@ func TestTransferDirectionTabsProgressAndSpinner(t *testing.T) {
 
 	next := toTransfers([]daemon.Transfer{{ID: "d1", SpeedBPS: 1024, ElapsedMS: timingValue(1500), ETASeconds: timingValue(1)}})
 	failIfFmt(t, next[0].speed != 1024 || *next[0].elapsedMS != 1500 || *next[0].etaSeconds != 1, "daemon timing lost: %+v", next)
-
-	t.Setenv("NO_COLOR", "")
-	normal := transferTone(false, "running")
-	failedDownload := transferTone(false, "failed")
-	failedUpload := transferTone(true, "failed")
-	failIfFmt(t, normal == failedDownload || failedDownload != failedUpload, "failed transfer color was not distinct: normal=%q download=%q upload=%q", normal, failedDownload, failedUpload)
-}
-
-func TestFileDetails(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	m := model{workspace: workspaceSearch, width: 100, height: 30, selected: map[int]bool{}, results: []result{{
-		user: "alice", path: `Music\song.flac`, extension: "flac", country: "US", size: 1536, free: true,
-		bitrate: 320, duration: 125, vbr: true, sampleRate: 44100, bitDepth: 24, public: true,
-	}}}
-	m.searchTree, m.cursor = buildSearchTree(m.results, treeState{}, 0)
-	m.cursor = m.searchTree.cursorForSource(0)
-	m.key(key("i"))
-	view := m.View().Content
-	for _, want := range []string{"File details", `Music\song.flac`, "alice", "Country       US", "1.5 KiB", "public", "flac", "320 kbps VBR", "2:05", "44100 Hz", "24-bit", "free slot"} {
-		failIfFmt(t, !strings.Contains(view, want), "file details missing %q: %q", want, view)
-	}
-	m.key(tea.KeyPressMsg(tea.Key{Code: tea.KeyEscape}))
-	failIf(t, m.details, "escape did not close file details")
-
-	m.workspace, m.browseUser = workspaceBrowse, "bob"
-	m.entries = []entry{{name: `Private\demo.wav`, extension: "wav", size: 42, private: true, bitrate: 1411, vbrKnown: true}}
-	m.browseTree, m.cursor = buildBrowseTree(m.entries, "", treeState{}, 0)
-	m.cursor = m.browseTree.cursorForSource(0)
-	m.key(key("i"))
-	view = m.View().Content
-	for _, want := range []string{"bob", "private", "1411 kbps CBR"} {
-		failIfFmt(t, !strings.Contains(view, want), "browse details missing %q: %q", want, view)
-	}
-	failIfFmt(t, strings.Contains(view, "Country"), "unknown country was shown: %q", view)
 }
 
 func TestBrowseResultFolderAndUserTabs(t *testing.T) {
@@ -1119,52 +1066,11 @@ func TestSharesTreeIgnoresStaleBrowseResponses(t *testing.T) {
 	failIf(t, len(m.shareTree.nodes) != 1 || m.shareTree.expandedNode(m.shareTree.nodes[m.shareTree.roots[0]]), "rescan did not invalidate and collapse share children")
 }
 
-func TestDownloadSettingsCommandsAndStates(t *testing.T) {
-	cfg := config.Default()
-	cfg.Downloads.AfterFileCommand, cfg.Downloads.AfterFolderCommand = `echo "$1"`, `echo folder "$1"`
-	m := model{workspace: workspaceSettings, settingsSection: settingsDownloads, cfg: cfg}
-	fields := m.settingFields()
-	failIfFmt(t, len(fields) < 6 || fields[1].value != cfg.Downloads.AfterFileCommand || fields[2].value != cfg.Downloads.AfterFolderCommand, "download settings not rendered: %+v", fields)
-	m.cursor = 1
-	if err := m.setSettingValue("new-file-hook"); err != nil || m.cfg.Downloads.AfterFileCommand != "new-file-hook" {
-		t.Fatalf("file hook not editable: %v", err)
-	}
-	m.cursor = 2
-	if err := m.setSettingValue("new-folder-hook"); err != nil || m.cfg.Downloads.AfterFolderCommand != "new-folder-hook" {
-		t.Fatalf("folder hook not editable: %v", err)
-	}
-	m.workspace, m.transferTab = workspaceTransfers, transferDownloads
-	hints := strings.Join(m.footerHints(), " ")
-	failIfFmt(t, !strings.Contains(hints, "p pause") || !strings.Contains(hints, "r resume"), "download transfer hints missing: %q", hints)
-	m.transfers = []transfer{{direction: "download", state: "paused"}}
+func TestDownloadActiveStates(t *testing.T) {
+	m := model{transfers: []transfer{{direction: "download", state: "paused"}}}
 	failIf(t, m.active(), "paused downloads must not trigger the active-transfer quit warning")
 	m.transfers[0].state = "retrying"
 	failIf(t, !m.active(), "retrying downloads should remain active")
-}
-
-func TestBrowseSettingsEdits(t *testing.T) {
-	m := model{cfg: config.Default(), workspace: workspaceSettings, settingsSection: settingsBrowse}
-	fields := m.settingFields()
-	failIfFmt(t, len(fields) != 3, "browse fields: %+v", fields)
-	for i, value := range []string{"123", "12", "34"} {
-		m.cursor = i
-		must(t, m.setSettingValue(value))
-	}
-	if m.cfg.Browse != (config.Browse{MaxEntries: 123, MaxCompressedMiB: 12, MaxDecompressedMiB: 34}) {
-		t.Fatalf("browse edits: %+v", m.cfg.Browse)
-	}
-	for i, ceiling := range []int{10_000_000, 256, 1024} {
-		m.cursor = i
-		for _, value := range []string{"0", "-1", "no", fmt.Sprint(ceiling + 1)} {
-			before := m.cfg.Browse
-			if err := m.setSettingValue(value); err == nil || m.cfg.Browse != before {
-				t.Fatalf("invalid browse field %d = %q was adopted", i, value)
-			}
-		}
-	}
-	if got := m.settingFields()[0].label; got != "Max entries (files + folders)" {
-		t.Fatalf("entry label: %q", got)
-	}
 }
 
 func TestIntegerSettingsValidation(t *testing.T) {

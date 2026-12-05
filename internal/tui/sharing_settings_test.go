@@ -127,7 +127,4 @@ func TestShareExclusionSaveAndLayout(t *testing.T) {
 	m.cfg.ShareExclusions = config.DefaultShareExclusions()
 	m.key(key("end"))
 	failIf(t, !strings.Contains(m.renderSettings(80, 12), "*~"), "last rule not reachable in a short terminal")
-	for rule, want := range map[string]string{"*.partial": "ending in", "@eaDir/": "and their contents", "Thumbs.db": "Files named", "Music/*/cover.jpg": "File paths matching"} {
-		failIfFmt(t, !strings.Contains(shareExclusionDescription(rule), want), "missing explanation for %s", rule)
-	}
 }

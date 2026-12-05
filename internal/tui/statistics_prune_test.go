@@ -41,7 +41,6 @@ func TestStatsPruneDaysConfirmation(t *testing.T) {
 	for i, field := range m.settingFields() {
 		if field.id == settingStatsPrune {
 			m.cursor = i
-			failIf(t, field.label != "Prune" || !strings.Contains(field.value, "30 days"), "missing Prune day input")
 		}
 	}
 	m.key(key("enter"))

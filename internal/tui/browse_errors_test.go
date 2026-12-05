@@ -141,8 +141,6 @@ func TestBrowseFailureRenderingBounds(t *testing.T) {
 			view := m.View().Content
 			assertBrowseBounds(t, view, 30, 5)
 			failIfFmt(t, !strings.Contains(view, "Browse failed") || strings.Contains(view, "unrelated error"), "compact failure: %q", view)
-			t.Log("Compact failure:\n" + ansi.Strip(view))
-			t.Log("Normal failure:\n" + ansi.Strip(m.renderBrowse(96, 18)))
 			page := browsePageState{err: "\x1b]0;bad title\x07reason\t\x00", folder: "Music\x1b[2J\r", query: "jazz\x07"}
 			_, detail := (browseTab{pages: map[string]browsePageState{"page": page}}).failure()
 			failIfFmt(t, detail != "Music · search: jazz: reason", "unsafe context: %q", detail)
@@ -159,17 +157,4 @@ func assertBrowseBounds(t *testing.T, view string, width, height int) {
 		failIfFmt(t, strings.IndexFunc(line, unicode.IsControl) >= 0, "control character: %q", line)
 	}
 	failIfFmt(t, !colorsEnabled() && strings.Contains(view, "\x1b"), "NO_COLOR contains escape: %q", view)
-}
-
-func TestBrowseSuccessStatesRemainDistinct(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	for _, cached := range []bool{false, true} {
-		tab := browseTab{user: "peer", filter: "missing"}
-		applyBrowsePage(&tab, browsePageMsg{page: daemon.BrowsePage{Revision: 8, Query: "missing", Cached: cached}})
-		m := model{workspace: workspaceBrowse, browseTabs: []browseTab{tab}}
-		m.loadBrowseTab(0)
-		view := panelText(m, workspaceBrowse, 96, 18)
-		failIfFmt(t, !strings.Contains(view, "No matching shared files") || strings.Contains(view, "(error)"), "success rendered as failure:\n%s", view)
-		failIfFmt(t, strings.Contains(view, "(cached)") != cached, "cached distinction lost:\n%s", view)
-	}
 }

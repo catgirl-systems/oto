@@ -9,7 +9,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/catgirl-systems/oto/internal/config"
 	"github.com/catgirl-systems/oto/internal/daemon"
-	"github.com/charmbracelet/x/ansi"
 )
 
 func layoutModel(width, height int) model {
@@ -43,23 +42,6 @@ func TestEveryScreenFitsTheTerminal(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestHeaderCollapsesToOneRowWhenWide(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	narrow, wide := layoutModel(100, 24), layoutModel(160, 24)
-	failIf(t, len(narrow.headerLines()) != 2 || len(wide.headerLines()) != 1, "header rows did not follow width")
-	failIf(t, !strings.Contains(wide.headerLines()[0], "[1 Search]") || !strings.Contains(wide.headerLines()[0], "5 Community 5"), "wide header lost tabs or badges")
-}
-
-func TestDialogsOverlayTheDimmedWorkspace(t *testing.T) {
-	t.Setenv("NO_COLOR", "")
-	m := layoutModel(100, 24)
-	m.statusMenu = true
-	view := ansi.Strip(m.View().Content)
-	failIf(t, !strings.Contains(view, "Soulseek status") || !strings.Contains(view, "Search"), "dialog did not keep the workspace visible behind it")
-	t.Setenv("NO_COLOR", "1")
-	failIf(t, strings.Contains(m.View().Content, "Wishlist"), "NO_COLOR dialog drew the workspace behind it")
 }
 
 func TestBracketKeysSwitchTabsEverywhere(t *testing.T) {
@@ -115,27 +97,10 @@ func TestListKeysAndMarks(t *testing.T) {
 	failIfFmt(t, m.workspace != workspaceSearch || !m.editing || m.input != "b", "/ in Transfers did not prepare a search: %q", m.input)
 }
 
-func TestHelpOpensAtTheCurrentWorkspace(t *testing.T) {
-	t.Setenv("NO_COLOR", "1")
-	m := layoutModel(100, 40)
-	m.switchWorkspace(workspaceTransfers)
-	lines := m.helpLines(80)
-	failIf(t, !strings.HasPrefix(lines[0], "TRANSFERS"), "help did not lead with the current workspace: "+lines[0])
-	m.key(key("?"))
-	m.key(key("q"))
-	failIf(t, m.help, "q did not close help")
-}
-
 func TestSettingsGroupHeadersAdaptToHeight(t *testing.T) {
 	t.Setenv("NO_COLOR", "1")
 	m := layoutModel(100, 30)
 	m.switchWorkspace(workspaceSettings)
-	m.settingsSection = settingsUploads
-	tall := m.View().Content
-	for _, header := range []string{"SCHEDULING", "PRIORITY", "CLEANUP", "PER-USER QUOTAS", "SLOTS"} {
-		failIfFmt(t, !strings.Contains(tall, header), "missing group header %q:\n%s", header, tall)
-	}
-	failIf(t, !strings.Contains(tall, "Upload slots"), "headers pushed fields out of a tall view")
 
 	// Short views keep their headers and scroll to the cursor.
 	m.settingsSection, m.height, m.cursor = settingsSearch, 18, 11

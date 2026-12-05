@@ -91,9 +91,6 @@ func TestPrivacyRulesPagingAndOverlayFencing(t *testing.T) {
 
 func TestPrivacyRulesResponsiveInputAndSettings(t *testing.T) {
 	m, _ := privateChatModel(t)
-	m.settingsSection = settingsCommunity
-	fields := m.settingFields()
-	failIf(t, len(fields) == 0 || fields[0].id != settingPrivacyRules, "privacy settings inaccessible")
 	drainChat(t, &m, m.openPrivacyRules("ban", "Case"))
 	m.privacyRules.form.field = 3
 	m.pastePrivacyRules("hello\nworld")

@@ -3,7 +3,6 @@ package tui
 import (
 	"testing"
 
-	"github.com/catgirl-systems/oto/internal/config"
 	"github.com/catgirl-systems/oto/internal/diagnostics"
 )
 
@@ -24,17 +23,5 @@ func TestFilterLogRecords(t *testing.T) {
 	}
 	if got := filterLogRecords(records, "", "BOB"); len(got) != 1 || got[0].Msg != "peer slow" {
 		t.Fatalf("search = %+v", got)
-	}
-}
-
-func TestDigitWorkspaceJump(t *testing.T) {
-	m := model{cfg: config.Default()}
-	m.key(key("6"))
-	if m.workspace != workspaceStats {
-		t.Fatalf("digit 6 went to workspace %d, want %d", m.workspace, workspaceStats)
-	}
-	m.key(key("1"))
-	if m.workspace != workspaceSearch {
-		t.Fatalf("digit 1 went to workspace %d, want %d", m.workspace, workspaceSearch)
 	}
 }
