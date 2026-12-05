@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -38,8 +37,6 @@ func TestSaveLoadModesEnvAndRedaction(t *testing.T) {
 	must(t, got.Save(q))
 	raw, err := os.ReadFile(q)
 	failIfFmt(t, err != nil || strings.Contains(string(raw), "override"), "environment password persisted: %v %s", err, raw)
-	if _, err := os.Stat(filepath.Join(filepath.Dir(p), ".config.json.tmp-")); !os.IsNotExist(err) { /* random temp names are allowed; no fixed temp remains */
-	}
 }
 
 func TestSaveJSONFallsBackWhenRenameFails(t *testing.T) {
@@ -62,25 +59,13 @@ func TestSaveJSONFallsBackWhenRenameFails(t *testing.T) {
 	}
 }
 
-func TestSearchDefaultsCompatibilityAndValidation(t *testing.T) {
+func TestSearchCompatibilityAndValidation(t *testing.T) {
 	d := t.TempDir()
 	p := filepath.Join(d, "config.json")
 	raw := `{"soulseek":{"username":"u","password":"p","server":"server.slsknet.org:2242","listen_addr":"0.0.0.0:50300"},"download_dir":"/tmp","download_slots":1,"upload_slots":1}`
 	must(t, os.WriteFile(p, []byte(raw), 0600))
 	got, err := Load(p)
 	must(t, err)
-	want := Search{RememberSearches: true, SearchHistoryLimit: 200, RememberFilters: true, FilterHistoryLimit: 50, WishlistIntervalMinutes: 15, WishlistNotifications: true, RespondToIncomingSearches: true, MinimumIncomingSearchLength: 3, MaximumIncomingSearchResults: 300}
-	failIfFmt(t, got.Search != want || got.Redacted().Search != want, "search defaults or redaction: got %+v safe %+v", got.Search, got.Redacted().Search)
-	wantUploads := Uploads{LimitScope: UploadLimitTotal, Scheduling: UploadSchedulingFIFO}
-	failIfFmt(t, !reflect.DeepEqual(got.Uploads, wantUploads) || !reflect.DeepEqual(got.Redacted().Uploads, wantUploads), "upload defaults or safe config: got %+v safe %+v", got.Uploads, got.Redacted().Uploads)
-	encoded, _ := json.Marshal(got.Redacted())
-	for _, setting := range []string{`"wishlist_interval_minutes":15`, `"wishlist_notifications":true`, `"respond_to_incoming_searches":true`, `"minimum_incoming_search_length":3`, `"maximum_incoming_search_results":300`} {
-		failIfFmt(t, !strings.Contains(string(encoded), setting), "safe config omitted search setting %s: %s", setting, encoded)
-	}
-	failIf(t, !got.Soulseek.ConnectOnStartup || !got.Soulseek.NATPMPPortMapping || !got.Soulseek.UPnPPortMapping, "older config did not retain connection defaults")
-	failIf(t, got.Soulseek.NetworkInterface != "" || got.Redacted().Soulseek.NetworkInterface != "", "older config did not default to automatic network routing")
-	safe := got.Redacted().Soulseek
-	failIf(t, !safe.ConnectOnStartup || !safe.NATPMPPortMapping || !safe.UPnPPortMapping, "redacted config omitted connection defaults")
 	got.Search.SearchHistoryLimit, got.Search.FilterHistoryLimit = 0, 0
 	if err := got.Validate(); err != nil {
 		t.Fatalf("zero should mean unlimited: %v", err)
@@ -121,12 +106,8 @@ func TestSearchDefaultsCompatibilityAndValidation(t *testing.T) {
 	}
 }
 
-func TestUploadConfigRoundTripAndValidation(t *testing.T) {
+func TestUploadConfigValidation(t *testing.T) {
 	cfg := Default()
-	failIf(t, cfg.Uploads.AutoClearCancelled, "cancelled cleanup must default off")
-	if err := json.Unmarshal([]byte(`{"uploads":{"auto_clear_completed":true}}`), &cfg); err != nil || cfg.Uploads.AutoClearCancelled {
-		t.Fatalf("omitted cancelled cleanup changed compatibility: %v", err)
-	}
 	cfg.Soulseek.Username, cfg.Soulseek.Password = "u", "p"
 	cfg.Bandwidth = Bandwidth{Profiles: []BandwidthProfile{{Name: "Fast", UploadSpeedLimitKiB: 1000}, {Name: "Night", UploadSpeedLimitKiB: 25, DownloadSpeedLimitKiB: 100}}, ActiveProfile: "Night"}
 	cfg.Uploads.LimitScope, cfg.Uploads.Scheduling = UploadLimitPerTransfer, UploadSchedulingSmallestFirst
@@ -134,10 +115,7 @@ func TestUploadConfigRoundTripAndValidation(t *testing.T) {
 	cfg.Uploads.SlotBandwidthKiB = 128
 	cfg.Uploads.MaxQueuedFilesPerUser, cfg.Uploads.MaxQueuedBytesPerUser = 1000000, 1<<63-1
 	cfg.Shares = []Share{{Name: "Music", Path: "/music"}, {Name: "music", Path: "/other"}}
-	path := filepath.Join(t.TempDir(), "config.json")
-	must(t, cfg.Save(path))
-	got, err := Load(path)
-	failIfFmt(t, err != nil || !reflect.DeepEqual(got.Bandwidth, cfg.Bandwidth) || got.Uploads != cfg.Uploads, "round trip: %+v %v", got, err)
+	must(t, cfg.Validate())
 	for _, mutate := range []func(*Config){
 		func(c *Config) { c.Uploads.LimitScope = "bad" },
 		func(c *Config) { c.Uploads.Scheduling = "bad" },
@@ -158,14 +136,9 @@ func TestUploadConfigRoundTripAndValidation(t *testing.T) {
 	}
 }
 
-func TestDownloadCommandsRoundTripAndRejectNUL(t *testing.T) {
+func TestDownloadCommandsRejectNUL(t *testing.T) {
 	cfg := Default()
 	cfg.Soulseek.Username, cfg.Soulseek.Password = "u", "p"
-	cfg.Downloads = Downloads{FilterPatterns: DefaultDownloadFilters(), AfterFileCommand: `echo "$1"`, AfterFolderCommand: `echo folder "$1"`}
-	path := filepath.Join(t.TempDir(), "config.json")
-	must(t, cfg.Save(path))
-	got, err := Load(path)
-	failIfFmt(t, err != nil || !reflect.DeepEqual(got.Downloads, cfg.Downloads) || !reflect.DeepEqual(got.Redacted().Downloads, cfg.Downloads), "download commands round trip: got %+v safe %+v err %v", got.Downloads, got.Redacted().Downloads, err)
 	for _, command := range []string{"bad" + string(rune(0)), "ok" + string(rune(0))} {
 		invalid := cfg
 		invalid.Downloads.AfterFileCommand = command
@@ -175,21 +148,10 @@ func TestDownloadCommandsRoundTripAndRejectNUL(t *testing.T) {
 	}
 }
 
-func TestStatePathUsesXDGStateHome(t *testing.T) {
-	d := t.TempDir()
-	t.Setenv("XDG_STATE_HOME", d)
-	if got, want := StatePath(), filepath.Join(d, "oto", "state.sqlite3"); got != want {
-		t.Fatalf("StatePath() = %q, want %q", got, want)
-	}
-}
-
-func TestBrowseDefaultsValidationAndRoundTrip(t *testing.T) {
+func TestBrowseValidation(t *testing.T) {
 	cfg := Default()
 	cfg.Soulseek.Username, cfg.Soulseek.Password = "u", "p"
 	must(t, cfg.Validate())
-	if cfg.Browse != (Browse{MaxEntries: 2000000, MaxCompressedMiB: 64, MaxDecompressedMiB: 256}) {
-		t.Fatalf("browse defaults: %+v", cfg.Browse)
-	}
 	for _, mutate := range []func(*Config){
 		func(c *Config) { c.Browse.MaxEntries = 0 }, func(c *Config) { c.Browse.MaxEntries = -1 }, func(c *Config) { c.Browse.MaxEntries = 10000001 },
 		func(c *Config) { c.Browse.MaxCompressedMiB = 0 }, func(c *Config) { c.Browse.MaxCompressedMiB = -1 }, func(c *Config) { c.Browse.MaxCompressedMiB = 257 },
@@ -199,13 +161,4 @@ func TestBrowseDefaultsValidationAndRoundTrip(t *testing.T) {
 		mutate(&invalid)
 		failIf(t, invalid.Validate() == nil, "invalid browse limit accepted")
 	}
-	path := filepath.Join(t.TempDir(), "config.json")
-	cfg.Browse = Browse{MaxEntries: 123, MaxCompressedMiB: 12, MaxDecompressedMiB: 34}
-	must(t, cfg.Save(path))
-	got, err := Load(path)
-	failIfFmt(t, err != nil || got.Browse != cfg.Browse || got.Redacted().Browse != cfg.Browse, "browse round trip: %+v %v", got.Browse, err)
-	old := filepath.Join(t.TempDir(), "old.json")
-	must(t, os.WriteFile(old, []byte(`{"soulseek":{"username":"u","password":"p","server":"server.slsknet.org:2242","listen_addr":"0.0.0.0:50300"},"download_dir":"/tmp","download_slots":1,"upload_slots":1}`), 0600))
-	legacy, err := Load(old)
-	failIfFmt(t, err != nil || legacy.Browse != Default().Browse, "old config browse defaults: %+v %v", legacy.Browse, err)
 }

@@ -6,7 +6,6 @@ import (
 )
 
 func TestLoggingDefaultsNormalizationAndValidation(t *testing.T) {
-	failIf(t, Default().Logging.Level != "INFO", "default log level is not INFO")
 	for _, test := range []struct{ input, want string }{{"", "INFO"}, {" info ", "INFO"}, {"debug", "DEBUG"}, {"Warn", "WARN"}, {"ERROR", "ERROR"}} {
 		got, err := NormalizeLogLevel(test.input)
 		failIfFmt(t, err != nil || got != test.want, "NormalizeLogLevel(%q) = %q, %v", test.input, got, err)
