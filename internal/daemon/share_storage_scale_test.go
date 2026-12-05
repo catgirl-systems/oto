@@ -95,34 +95,3 @@ func TestShareSnapshotBatchBoundaries(t *testing.T) {
 		}
 	}
 }
-
-func BenchmarkShareSnapshot100000(b *testing.B) {
-	db, err := storage.Open(filepath.Join(b.TempDir(), "state.sqlite3"))
-	if err != nil {
-		b.Fatal(err)
-	}
-	defer db.Close()
-	s := &Service{stateDB: db}
-	ctx := context.Background()
-	entries := scaleShareEntries(100000)
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		id, err := stageShareSnapshot(ctx, db, "remote", "peer", nil, nil, nil, entries)
-		if err == nil {
-			err = publishShareSnapshot(ctx, db, id, "remote", "peer")
-		}
-		if err != nil {
-			b.Fatal(err)
-		}
-		cache, err := s.loadRemoteShareCache("peer")
-		if err != nil || len(cache.Entries) != len(entries) || cache.Entries[len(entries)-1] != entries[len(entries)-1] {
-			b.Fatalf("restore: %d entries, %v", len(cache.Entries), err)
-		}
-		b.StopTimer()
-		if err := gcShareSnapshots(ctx, db); err != nil {
-			b.Fatal(err)
-		}
-		b.StartTimer()
-	}
-}

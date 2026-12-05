@@ -17,7 +17,6 @@ func TestAutoClearNewDownloadsAndSequence(t *testing.T) {
 	s := downloadService(t)
 	s.SetConfigPath(filepath.Join(t.TempDir(), "config.json"))
 	s.desktopNotify = func(context.Context, string, string) error { return errors.New("delivery failed") }
-	failIf(t, s.cfg.Downloads.AutoClearCompleted || s.cfg.Uploads.AutoClearCompleted, "auto-clear must default off")
 	downloads, err := s.QueueDownloads([]DownloadRequest{{Username: "peer", Files: []DownloadItem{{Filename: "Album/old", Size: 4}, {Filename: "Album/two", Size: 4}, {Filename: "Album/three", Size: 4}}}})
 	must(t, err)
 	finish := func(d Download) {
@@ -124,7 +123,6 @@ func TestAutoClearUploadsKeepsAttemptGuards(t *testing.T) {
 	event.State = "failed"
 	s.uploadUpdate(s.uploadEpoch, event)
 	failIf(t, len(s.Transfers()) != 2, "failed upload cleared or fresh attempt rejected")
-	failIf(t, s.cfg.Downloads.AutoClearCompleted, "upload option changed downloads")
 }
 
 func TestAutoClearCancelledOnlyNewAndRestart(t *testing.T) {

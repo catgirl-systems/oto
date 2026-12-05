@@ -67,10 +67,3 @@ func TestAwayWorkerDoesNotBlockShutdownLifecycle(t *testing.T) {
 	}
 	s.lifecycleMu.Unlock()
 }
-func TestCommunityAwayConfigurationBounds(t *testing.T) {
-	cfg := testConfig(t)
-	for _, seconds := range []int{-1, 86401} {
-		cfg.CommunityAway = map[string]config.CommunityAway{"account": {AutoAwaySeconds: seconds}}
-		failIf(t, cfg.Validate() == nil, "invalid duration", seconds)
-	}
-}

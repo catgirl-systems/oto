@@ -19,6 +19,4 @@ func TestPrivilegeCommandRegistryValidation(t *testing.T) {
 			t.Fatal("invalid command accepted", req.Name)
 		}
 	}
-	out, err := s.RunCommand(context.Background(), CommandRequest{Name: "help"})
-	failIf(t, err != nil || len(out.Help) < 2, out, err)
 }

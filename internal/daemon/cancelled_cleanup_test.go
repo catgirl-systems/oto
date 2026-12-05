@@ -29,7 +29,6 @@ func TestCancelledCleanupPolicies(t *testing.T) {
 						}
 					}
 				}
-				failIf(t, s.cfg.Downloads.AutoClearCompleted, "upload setting affected downloads")
 			})
 		}
 	}

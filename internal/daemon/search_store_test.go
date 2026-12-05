@@ -65,12 +65,8 @@ func TestScopedSearchWithoutResultsExplainsMissingFallback(t *testing.T) {
 func TestSearchStoreBoundsMemory(t *testing.T) {
 	s := storeService()
 	start := time.Now()
-	var first *storedSearch
 	for i := range maxStoredSearches + 5 {
-		st := liveSearch(s, fmt.Sprint(i), start.Add(time.Duration(i)*time.Second))
-		if i == 0 {
-			first = st
-		}
+		liveSearch(s, fmt.Sprint(i), start.Add(time.Duration(i)*time.Second))
 	}
 	s.searches[wishlistSearchID("w-1")] = &storedSearch{Search: Search{ID: wishlistSearchID("w-1")}, accessed: start.Add(-48 * time.Hour), done: closedDone()}
 	liveSearch(s, "next", start.Add(time.Minute))
@@ -83,7 +79,6 @@ func TestSearchStoreBoundsMemory(t *testing.T) {
 	failIfFmt(t, ordinary != maxStoredSearches, "%d ordinary searches kept, want %d", ordinary, maxStoredSearches)
 	failIf(t, s.searches["0"] != nil, "least recently used search survived")
 	failIf(t, s.searches[wishlistSearchID("w-1")] == nil, "wishlist search was evicted")
-	_ = first
 
 	// Idle searches expire on the next store.
 	liveSearch(s, "much later", start.Add(searchIdleTTL+2*time.Hour))

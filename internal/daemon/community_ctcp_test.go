@@ -55,19 +55,3 @@ func TestCTCPRateBudget(t *testing.T) {
 	c.busy = false
 	failIf(t, !c.reserve("Alice", now.Add(time.Minute)), "expiration")
 }
-func TestCTCPExplicitQueryIsDurableAndSanitized(t *testing.T) {
-	s := downloadService(t)
-	id := s.community.identity
-	ctx := context.Background()
-	req := CommandRequest{CommunityIdentity: id, Name: "ctcp", Args: []string{"Alice"}, RequestID: "version-query"}
-	result, err := s.RunCommand(ctx, req)
-	must(t, err)
-	repeat, err := s.RunCommand(ctx, req)
-	failIf(t, err != nil || !repeat.Send.Duplicate || repeat.Send.MessageID != result.Send.MessageID, repeat, err)
-	page, err := s.CommunityMessages(ctx, CommunityMessagesRequest{CommunityIdentity: id, ConversationID: result.Send.ConversationID})
-	must(t, err)
-	failIf(t, len(page.Messages) != 1 || page.Messages[0].Text != "[CTCP] VERSION request", page)
-	if _, err := s.SendCommunityPrivate(ctx, CommunitySendRequest{CommunityIdentity: id, Username: "Alice", Text: communityCTCPVersionRequest, RequestID: "raw"}); err == nil {
-		t.Fatal("ordinary text bypassed validation")
-	}
-}

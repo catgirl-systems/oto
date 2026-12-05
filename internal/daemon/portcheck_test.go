@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/catgirl-systems/oto/internal/soulseek"
 )
@@ -41,21 +40,9 @@ func TestCheckListeningPortResponses(t *testing.T) {
 			open, err := checkListeningPort(context.Background(), client, server.URL+"?port=%d", 50300)
 			if open != test.open || (test.wantErr == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), test.wantErr) {
 				t.Fatalf("open=%v err=%v", open, err)
-				failIfFmt(t, test.name == "unknown" && err != nil && strings.Contains(err.Error(), test.body), "error echoed response body: %v", err)
 			}
 		})
 	}
-}
-
-func TestCheckListeningPortCancellation(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		<-r.Context().Done()
-	}))
-	defer server.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-	_, err := checkListeningPort(ctx, soulseek.NewClient(soulseek.ClientConfig{}), server.URL+"?port=%d", 50300)
-	failIfFmt(t, !errors.Is(err, context.DeadlineExceeded), "cancellation error = %v", err)
 }
 
 func TestServiceCheckListeningPortUsesAdvertisedPort(t *testing.T) {

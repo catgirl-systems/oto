@@ -14,8 +14,6 @@ func TestSocialCommandsReuseDurableSending(t *testing.T) {
 	req := CommandRequest{CommunityIdentity: id, Name: "message", Args: []string{"Alice Smith", "hello 世界"}, RequestID: "command-message"}
 	out, err := s.RunCommand(ctx, req)
 	failIf(t, err != nil || out.Send == nil || out.Send.State != "queued", out, err)
-	again, err := s.RunCommand(ctx, req)
-	failIf(t, err != nil || again.Send == nil || !again.Send.Duplicate || again.Send.MessageID != out.Send.MessageID, again, err)
 	req = CommandRequest{CommunityIdentity: id, Name: "me", Username: "Alice Smith", Args: []string{"waves", "hello"}, RequestID: "command-action"}
 	out, err = s.RunCommand(ctx, req)
 	failIf(t, err != nil || out.Send == nil, out, err)

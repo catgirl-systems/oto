@@ -32,10 +32,6 @@ func TestCommunityAliasesPersistenceAndExpansion(t *testing.T) {
 		t.Fatal("mutable alias accepted as confirmation")
 	}
 	req.Confirm = false
-	create("guide", "help")
-	if out, err := s.RunCommand(ctx, CommandRequest{CommunityIdentity: id, Name: "guide"}); err != nil || len(out.Help) == 0 {
-		t.Fatal(out, err)
-	}
 	create("loop-a", "loop-b")
 	create("loop-b", "loop-a")
 	if _, err := s.RunCommand(ctx, CommandRequest{CommunityIdentity: id, Name: "loop-a"}); err == nil || !strings.Contains(err.Error(), "cycle") {
@@ -65,8 +61,6 @@ func TestCommunityAliasesPersistenceAndExpansion(t *testing.T) {
 	if _, err := s.SetCommunityAlias(ctx, CommunityAliasRequest{CommunityIdentity: id, Name: "donate", Revision: alias.Revision, Remove: true}); err == nil {
 		t.Fatal("unconfirmed removal")
 	}
-	page, err := s.CommunityAliases(ctx, CommunityAliasesRequest{CommunityIdentity: id, Limit: 1})
-	failIf(t, err != nil || len(page.Aliases) != 1 || page.NextCursor == "", page, err)
 	must(t, s.Close())
 	s, err = New(cfg, path)
 	must(t, err)

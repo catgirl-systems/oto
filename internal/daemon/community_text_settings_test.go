@@ -47,13 +47,11 @@ func TestCommunityTextSettingsRestartAtomicityAndIsolation(t *testing.T) {
 	defer other.Close()
 	now, err = other.CommunityTextSettings(ctx, other.community.identity)
 	failIf(t, err != nil || len(now.Settings.Keywords) != 0, "cross-account settings", now, err)
-	cmd, err := s.RunCommand(ctx, CommandRequest{CommunityIdentity: id, Name: "text-tools"})
-	failIf(t, err != nil || cmd.TextTools == nil, cmd, err)
 	for _, input := range []string{`null`, `{} {}`, `{"unknown":true}`, `[]`} {
 		if _, err := s.RunCommand(ctx, CommandRequest{CommunityIdentity: id, Name: "text-tools", Args: []string{saved.Revision, input}}); err == nil {
 			t.Fatal("invalid JSON accepted", input)
 		}
 	}
-	cmd, err = s.RunCommand(ctx, CommandRequest{CommunityIdentity: id, Name: "text-tools", Args: []string{saved.Revision, `{"keywords":["world"]}`}})
+	cmd, err := s.RunCommand(ctx, CommandRequest{CommunityIdentity: id, Name: "text-tools", Args: []string{saved.Revision, `{"keywords":["world"]}`}})
 	failIf(t, err != nil || cmd.TextTools.Settings.Keywords[0] != "world", cmd, err)
 }

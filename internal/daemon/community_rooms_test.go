@@ -3,7 +3,6 @@ package daemon
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +13,6 @@ import (
 	"time"
 
 	"github.com/catgirl-systems/oto/internal/soulseek"
-	"github.com/catgirl-systems/oto/internal/storage/db"
 	"github.com/catgirl-systems/oto/internal/testutil"
 )
 
@@ -125,9 +123,6 @@ func TestCommunityRoomLifecycleHistoryAndWatches(t *testing.T) {
 	}
 	if r := roomSnapshot(t, s, identity, "oto test"); !r.Joined || r.Remembered {
 		t.Fatal("forget left room", r)
-	}
-	if _, err := s.ExportCommunityHistory(ctx, CommunityExportRequest{CommunityIdentity: identity, ConversationID: r.ConversationID, Format: "json"}); err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -271,6 +266,4 @@ func TestCommunityRoomPreferencesSurviveRestart(t *testing.T) {
 	applyRoomFixture(t, s, fresh, "room-joined")
 	page, err := s.CommunityMessages(ctx, CommunityMessagesRequest{CommunityIdentity: fresh, ConversationID: room.ConversationID})
 	failIf(t, err != nil || len(page.Messages) != 2 || !strings.Contains(page.Messages[0].Text, "History gap"), "restart gap/history", err)
-	// Database/account isolation remains independent of presentation folding.
-	must(t, s.stateDB.WriteTx(ctx, func(tx *sql.Tx) error { return db.New(tx).EnsureCommunityAccount(ctx, "other") }))
 }

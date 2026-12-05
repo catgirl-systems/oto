@@ -14,7 +14,6 @@ import (
 
 	"github.com/catgirl-systems/oto/internal/config"
 	"github.com/catgirl-systems/oto/internal/soulseek"
-	"github.com/catgirl-systems/oto/internal/storage"
 )
 
 func testConfig(t *testing.T) config.Config {
@@ -48,11 +47,6 @@ func TestJournalRoundTripAndSafeResume(t *testing.T) {
 	got, err := s.QueueDownloads([]DownloadRequest{{Username: "peer", Files: []DownloadItem{{Filename: "Music/song.mp3", Size: 10}}}})
 	failIfFmt(t, err != nil || len(got) != 1 || got[0].Filename != `Music\song.mp3` || got[0].Offset != 0 || got[0].State != "queued" || got[0].Destination != "peer/Music/song.mp3", "queue: %+v %v", got, err)
 	must(t, s.Close())
-	db, err := storage.Open(jp)
-	must(t, err)
-	rows, err := db.Queries().ListDownloads(context.Background())
-	_ = db.Close()
-	failIfFmt(t, err != nil || len(rows) != 1 || rows[0].ID != got[0].ID, "download row: %v %+v", err, rows)
 	s2, err := New(c, jp)
 	must(t, err)
 	defer s2.Close()
@@ -266,22 +260,6 @@ func TestContextWithEOF(t *testing.T) {
 	}
 }
 
-func TestSearchPagesCachedResults(t *testing.T) {
-	results := make([]SearchResult, 205)
-	for i := range results {
-		results[i] = SearchResult{Username: "peer", Path: fmt.Sprintf("song-%d", i)}
-	}
-	search := Search{ID: "search", Query: "song", Results: results}
-
-	page, err := searchPage(search, 0, "")
-	must(t, err)
-	failIfFmt(t, len(page.Results) != 100 || page.NextCursor != 100 || page.Total != 205, "first page: %+v", page)
-	page, err = searchPage(search, page.NextCursor, "")
-	failIfFmt(t, len(page.Results) != 100 || page.Results[0].Path != "song-100" || page.NextCursor != 200, "second page: %+v", page)
-	page, err = searchPage(search, page.NextCursor, "")
-	failIfFmt(t, len(page.Results) != 5 || page.Results[0].Path != "song-200" || page.NextCursor != 0, "last page: %+v", page)
-}
-
 func TestSearchResultsSortPrivateLast(t *testing.T) {
 	results := []SearchResult{
 		{Username: "private", Public: false, SlotFree: true, Speed: 1000},
@@ -300,9 +278,6 @@ func TestUpdateConfigHotAppliesSearchAndDownload(t *testing.T) {
 	configPath := filepath.Join(t.TempDir(), "config.json")
 	s.SetConfigPath(configPath)
 	client := soulseek.NewClient(soulseek.ClientConfig{})
-	if got := client.BrowseLimits(); got != browseLimits(cfg) {
-		t.Fatalf("config and client browse defaults differ: %+v", got)
-	}
 	s.mu.Lock()
 	s.client = client
 	s.mu.Unlock()

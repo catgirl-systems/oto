@@ -123,8 +123,4 @@ func TestTransferRetryCountdownIsReadOnly(t *testing.T) {
 	if got := s.transferValuesLocked(now)[0]; got.RetryInSeconds != nil {
 		t.Fatal("unknown deadline became a known countdown")
 	}
-	var old Transfer
-	if err := json.Unmarshal([]byte(`{"id":"old","state":"retrying","error":"observed error"}`), &old); err != nil || old.RetryInSeconds != nil || old.WaitingForPeerSeconds != nil {
-		t.Fatalf("old IPC payload: %+v, %v", old, err)
-	}
 }

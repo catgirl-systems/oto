@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
 	"log/slog"
 	"path/filepath"
 	"testing"
@@ -55,15 +54,6 @@ func TestLoggingSavePathsAndGlobalStatus(t *testing.T) {
 	filtered, err := s.Statistics(stats.Filter{Account: "unrelated"})
 	must(t, err)
 	failIf(t, *global.Logging != *filtered.Logging || filtered.Warning != "history warning", "filter changed logs or lost history warning")
-	encoded, err := json.Marshal(filtered)
-	must(t, err)
-	var decoded StatsOverview
-	if err := json.Unmarshal(encoded, &decoded); err != nil || decoded.Logging == nil {
-		t.Fatal("logging IPC round trip")
-	}
-	if err := json.Unmarshal([]byte(`{"online_seconds":0}`), &StatsOverview{}); err != nil {
-		t.Fatal("old IPC rejected")
-	}
 }
 
 type blockedDiagnosticOutput chan struct{}

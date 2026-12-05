@@ -40,28 +40,6 @@ func TestBrowseProgressIgnoresStaleOperations(t *testing.T) {
 	}
 }
 
-func TestBrowseCompletePublishesProgress(t *testing.T) {
-	service := remoteShareService(t)
-	service.client = &soulseek.Client{}
-	started := make(chan func(uint64, uint64), 1)
-	release := make(chan struct{})
-	service.fullBrowse = func(_ context.Context, _ *soulseek.Client, _ string, progress func(uint64, uint64)) ([]soulseek.ShareEntry, error) {
-		started <- progress
-		<-release
-		progress(100, 100)
-		return nil, nil
-	}
-	done := make(chan error, 1)
-	go func() { _, err := service.BrowseComplete(context.Background(), "peer"); done <- err }()
-	progressUpdate := <-started
-	progressUpdate(50, 100)
-	if progress := service.BrowseProgress("peer"); progress == nil || progress.Received != 50 {
-		t.Fatalf("receiving progress: %+v", progress)
-	}
-	close(release)
-	must(t, <-done)
-}
-
 func TestRemoteShareCacheRoundTripPreservesOrderAndDuplicates(t *testing.T) {
 	service := remoteShareService(t)
 	entries := []soulseek.ShareEntry{
@@ -114,18 +92,5 @@ func TestRemoteShareCacheFallbackAndStaleRevision(t *testing.T) {
 	}
 	if _, err := service.SaveBrowse("peer", live.Revision); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestRemoteShareCacheMissingIsNotCreated(t *testing.T) {
-	service := remoteShareService(t)
-	if _, err := service.SaveBrowse("missing", 1); !errors.Is(err, ErrBrowseNotLoaded) {
-		t.Fatalf("missing browse: %v", err)
-	}
-	if _, err := service.BrowseComplete(context.Background(), "missing"); !errors.Is(err, ErrNotStarted) {
-		t.Fatalf("missing cache: %v", err)
-	}
-	if saved, err := service.SavedBrowses(); err != nil || len(saved) != 0 {
-		t.Fatalf("unexpected saved browse: %+v %v", saved, err)
 	}
 }

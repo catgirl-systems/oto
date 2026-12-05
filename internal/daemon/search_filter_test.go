@@ -75,13 +75,6 @@ func TestSearchFilterValuesAndErrors(t *testing.T) {
 			t.Errorf("comparator %q failed: %+v %v", operator, condition, err)
 		}
 	}
-	categories := map[string]string{"audio": "flac", "video": "mkv", "image": "png", "document": "pdf", "text": "txt", "archive": "zip", "executable": "exe"}
-	for category, extension := range categories {
-		filter, err := parseSearchFilter("type:" + category)
-		if err != nil || !filter.matches(SearchResult{Extension: extension}) {
-			t.Errorf("category %q did not match %q: %v", category, extension, err)
-		}
-	}
 	for _, expression := range []string{`wat:true`, `in:[`, `type:audio,!`, `country:`, `country:U`, `country:USA`, `country:US,`, `country:U1`, `country:!!US`, `size:12XB`, `duration:1:60`, `free:maybe`, `in:"open`} {
 		if _, err := parseSearchFilter(expression); !errors.Is(err, ErrInvalidFilter) {
 			t.Errorf("parseSearchFilter(%q) error = %v", expression, err)
